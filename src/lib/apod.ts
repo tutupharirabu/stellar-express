@@ -1,11 +1,11 @@
 // APOD data layer: dates, fetching, normalising and caching. No DOM writes here.
+import { MONTHS, type Lang } from '../i18n';
 
 const API = 'https://science.nasa.gov/wp-json/wp/v2/apod-basic/';
 export const ARCHIVE_START = '1995-06-16';
 const PLACEHOLDER = 'news-thumbnail';
-const CACHE_PREFIX = 'apod-v7:';
+const CACHE_PREFIX = 'apod-v8:';
 const GAP_OFFSETS = [1, -1, 2, -2, 3, -3];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
 export interface Birthday { age: number; date: string; year: number; leapShift: boolean; }
 export interface Apod {
@@ -23,8 +23,8 @@ const iso = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pa
 const parseIso = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
 const addDays = (s: string, n: number) => { const d = parseIso(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
 const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-export const human = (s: string) => { const d = parseIso(s); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
-export const dayMonth = (s: string) => { const d = parseIso(s); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+export const human = (s: string, lang: Lang = 'id') => { const d = parseIso(s); return `${d.getUTCDate()} ${MONTHS[lang][d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+export const dayMonth = (s: string, lang: Lang = 'id') => { const d = parseIso(s); return `${d.getUTCDate()} ${MONTHS[lang][d.getUTCMonth()]}`; };
 export const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; };
 const apiKey = (s: string) => s.slice(2, 4) + s.slice(5, 7) + s.slice(8, 10); // YYMMDD
 
@@ -81,7 +81,10 @@ function normalize(j: any): Apod {
   const doc = new DOMParser().parseFromString(j.basic_html || '', 'text/html');
   const img = doc.querySelector('img');
   const iframe = doc.querySelector('iframe');
-  const imgLink = [...doc.querySelectorAll('a[href]')].map(a => a.getAttribute('href') || '')
+  // Only the APOD's own picture: the <a> wrapping the <img>. A link inside the
+  // explanation (joke link, related article) is not the APOD image.
+  const imgLink = [...doc.querySelectorAll('a[href]')].filter(a => a.querySelector('img'))
+    .map(a => a.getAttribute('href') || '')
     .find(h => /\.(jpe?g|png|gif|webp)(\?|$)/i.test(h));
   let image = j.hdurl && !j.hdurl.includes(PLACEHOLDER) ? j.hdurl : '';
   if (!image) image = absolute(imgLink) || absolute(img?.getAttribute('src'));
@@ -100,7 +103,7 @@ function normalize(j: any): Apod {
   const credit = who ? (copyrighted ? `© ${who}` : who) : raw;
 
   return {
-    date: j.date, title: textOf(j.title) || 'Tanpa judul', type: j.media_type || 'image',
+    date: j.date, title: textOf(j.title) || 'APOD', type: j.media_type || 'image',
     image, thumb, video, credit, copyrighted,
     excerpt: excerpt(textOf(j.explanation).replace(/^(?:explanation\s*:\s*)+/i, ''), 240),
     link: j.permalink || j.url || 'https://science.nasa.gov/apod/',

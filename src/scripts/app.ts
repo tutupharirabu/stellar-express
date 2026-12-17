@@ -1,142 +1,22 @@
-// Page behaviour: form, year strip, birthday journey, detail dialog, 3D train sync.
+// Page behaviour: year strip, birthday journey, detail dialog, 3D train sync.
 import {
   ARCHIVE_START, birthdays, dayMonth, fetchBirthday, human, sized, srcset, todayIso,
   type Apod, type Birthday,
 } from '../lib/apod';
-import flatpickr from 'flatpickr';
-import { Indonesian } from 'flatpickr/dist/l10n/id.js';
 import type { SkyTrain, WindowInfo } from './train3d';
+import { warpJump } from './warp';
+import { currentLang, routes, strings } from '../i18n';
+
+const lang = currentLang();
+const tr = strings[lang];
+const trj = tr.journey;
+const trApp = tr.app;
+const route = routes[lang];
 
 type Photo = Apod & { shifted: boolean };
 const CONCURRENCY = 4;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-// ---------- hyperdrift transition (after picking a date) ----------
-let warpSeq = 0;
-let warpCanvas: HTMLCanvasElement | null = null;
-
-/** Star-Wars-style jump: stretch stars, flash, land on the results, fade out. */
-function warpJump(land: () => void) {
-  if (reduced()) {
-    land();
-    return;
-  }
-  // A newer date supersedes an in-flight jump.
-  const seq = ++warpSeq;
-  let canvas = warpCanvas;
-  if (!canvas) {
-    canvas = document.createElement('canvas');
-    canvas.className = 'warp';
-    canvas.setAttribute('aria-hidden', 'true');
-    canvas.hidden = true;
-    document.body.append(canvas);
-    warpCanvas = canvas;
-  }
-  const w = Math.max(1, innerWidth);
-  const h = Math.max(1, innerHeight);
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    land();
-    return;
-  }
-  const el = canvas;
-  const dpr = Math.min(2, devicePixelRatio || 1);
-  el.width = Math.round(w * dpr);
-  el.height = Math.round(h * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  el.hidden = false;
-  el.classList.remove('on');
-  void el.offsetWidth; // restart the fade-in transition
-  el.classList.add('on');
-
-  const count = Math.round(Math.max(140, Math.min(260, (w * h) / 5200)));
-  const stars = Array.from({ length: count }, () => ({
-    x: Math.random() * 2 - 1,
-    y: Math.random() * 2 - 1,
-    z: 0.08 + Math.random() * 0.92,
-    warm: Math.random() < 0.16,
-  }));
-  const cx = w / 2;
-  const cy = h / 2;
-  const f = Math.max(w, h) * 0.5;
-  const DUR = 1120;
-  let start = 0;
-  let last = 0;
-  let landed = false;
-
-  const frame = (now: number) => {
-    if (seq !== warpSeq) return;
-    if (!start) { start = now; last = now; }
-    const dt = Math.min(0.035, (now - last) / 1000);
-    last = now;
-    const raw = (now - start) / DUR;
-    const t = Math.min(1, raw);
-    const launch = Math.max(0, Math.min(1, (t - 0.1) / 0.55));
-    const speed = 0.3 + 17 * launch * launch;
-    ctx.fillStyle = '#03040d';
-    ctx.fillRect(0, 0, w, h);
-    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, f * 1.1);
-    glow.addColorStop(0, `rgba(104,142,255,${0.1 + 0.32 * launch})`);
-    glow.addColorStop(0.55, `rgba(72,58,168,${0.08 + 0.16 * launch})`);
-    glow.addColorStop(1, 'rgba(3,4,13,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, h);
-    ctx.lineCap = 'round';
-    for (const s of stars) {
-      const pz = s.z + speed * dt;
-      s.z -= speed * dt;
-      if (s.z <= 0.035) {
-        s.x = Math.random() * 2 - 1;
-        s.y = Math.random() * 2 - 1;
-        s.z = 0.8 + Math.random() * 0.2;
-        continue;
-      }
-      const inv = f / s.z;
-      const sx = cx + s.x * inv;
-      const sy = cy + s.y * inv;
-      if (sx < -80 || sx > w + 80 || sy < -80 || sy > h + 80) {
-        s.x = Math.random() * 2 - 1;
-        s.y = Math.random() * 2 - 1;
-        s.z = 0.9;
-        continue;
-      }
-      const px = cx + (s.x * f) / pz;
-      const py = cy + (s.y * f) / pz;
-      const near = 1 - s.z;
-      const alpha = Math.min(1, 0.28 + launch * 0.72) * (0.35 + near * 0.85);
-      ctx.strokeStyle = s.warm
-        ? `rgba(255,223,156,${alpha})`
-        : `rgba(214,228,255,${alpha})`;
-      ctx.lineWidth = 0.7 + near * 1.9;
-      ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.lineTo(sx, sy);
-      ctx.stroke();
-    }
-    const flashIn = Math.max(0, Math.min(1, (t - 0.62) / 0.14));
-    const flash = flashIn * flashIn * (3 - 2 * flashIn);
-    if (flash > 0) {
-      const fg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.72);
-      fg.addColorStop(0, `rgba(236,243,255,${flash * 0.96})`);
-      fg.addColorStop(0.55, `rgba(184,208,255,${flash * 0.9})`);
-      fg.addColorStop(1, `rgba(96,130,235,${flash * 0.82})`);
-      ctx.fillStyle = fg;
-      ctx.fillRect(0, 0, w, h);
-    }
-    if (!landed && t >= 0.76) {
-      landed = true;
-      land();
-    }
-    if (t >= 0.84) el.classList.remove('on');
-    if (raw >= 1.06) { // CSS fade (220ms after .84) is done
-      el.hidden = true;
-      return;
-    }
-    requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
-}
 
 // Small element helper: text only, never innerHTML, because APOD text is outside data.
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string | null | false)[]) {
@@ -153,12 +33,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, 
   return el;
 }
 
-const form = $<HTMLFormElement>('form');
-const input = $<HTMLInputElement>('lahir');
 const status = $('status');
-const heroImg = $<HTMLImageElement>('hero-img');
-const heroCap = $('hero-cap');
-const heroCredit = $('hero-credit');
 const strip = $('strip');
 const scroller = $('scroller');
 const years = $('years');
@@ -167,29 +42,12 @@ const next = $<HTMLButtonElement>('next');
 const results = $('results');
 const summary = $('summary');
 const share = $<HTMLButtonElement>('share');
+const shareStatus = $('share-status');
 const rail = $('rail');
 const canvas = $<HTMLCanvasElement>('sky-canvas');
 
 const today = todayIso();
-// Themed calendar replaces the native one. The value stays ISO (Y-m-d), which run() validates.
-const picker = flatpickr(input, {
-  locale: Indonesian, dateFormat: 'Y-m-d', minDate: '1900-01-01', maxDate: today,
-  allowInput: true, disableMobile: true,
-});
-// flatpickr's month/year header controls lack id/name; label them so DevTools'
-// form-field audit stays quiet (they sit outside the form).
-for (const [sel, attr] of [
-  ['.flatpickr-monthDropdown-months', 'lahir-month'],
-  ['.cur-year', 'lahir-year'],
-] as const) {
-  const field = picker.calendarContainer.querySelector<HTMLElement>(sel);
-  if (field) { field.id = attr; field.setAttribute('name', attr); }
-}
-// Touch: calendar only, so the keyboard does not cover it (the year field in the header still types).
-if (matchMedia('(pointer: coarse)').matches) input.inputMode = 'none';
-/** Programmatic set: sync the picker, but keep out-of-range text so run() can explain it. */
-const setBirth = (v: string) => { picker.setDate(v, false); input.value = v; };
-const ageLabel = (age: number) => (age === 0 ? 'hari lahir' : `umur ${age}`);
+const ageLabel = trApp.age;
 
 // ---------- 3D support ----------
 function hasWebGL() {
@@ -288,20 +146,25 @@ let closing = 0;
 function openDetail(p: Photo, from: HTMLElement) {
   opener = from;
   clearTimeout(closing);
-  dMedia.replaceChildren(p.video
-    ? h('iframe', { src: p.video, title: `Video: ${p.title}`, allow: 'encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true })
-    : h('img', { src: sized(p.image || p.thumb, 1920), alt: '', referrerPolicy: 'no-referrer' }));
-  const dImg = dMedia.querySelector('img');
-  if (dImg) fallback(dImg, p.image || p.thumb, () => dImg.remove());
+  if (p.video) {
+    dMedia.replaceChildren(h('iframe', { src: p.video, title: trApp.videoTitle(p.title), allow: 'encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true }));
+  } else if (p.image || p.thumb) {
+    const src = p.image || p.thumb;
+    const img = h('img', { src: sized(src, 1920), alt: '', referrerPolicy: 'no-referrer' });
+    fallback(img, src, () => img.replaceWith(placeholder(trApp.fallbackPhoto, false)));
+    dMedia.replaceChildren(img);
+  } else {
+    dMedia.replaceChildren(placeholder(trApp.noPhoto, false));
+  }
   dTitle.textContent = p.title;
-  dDate.textContent = `APOD ${human(p.date)}${p.shifted ? ' · tanggal terdekat' : ''}`;
+  dDate.textContent = `APOD ${human(p.date, lang)}${p.shifted ? trApp.shiftedSuffix : ''}`;
   dText.textContent = p.excerpt;
   dRights.hidden = !p.copyrighted;
   dCredit.textContent = p.credit;
   dLink.href = p.link;
-  dLink.setAttribute('aria-label', `Sumber NASA: ${p.title}`);
+  dLink.setAttribute('aria-label', trApp.sourceAria(p.title));
   dHd.hidden = !p.image;
-  if (p.image) { dHd.href = p.image; dHd.setAttribute('aria-label', `Resolusi penuh: ${p.title}`); }
+  if (p.image) { dHd.href = p.image; dHd.setAttribute('aria-label', trApp.fullResAria(p.title)); }
 
   // Start from the "pre" state, flush styles, then transition in (no rAF timing involved).
   dlg.classList.remove('in');
@@ -348,9 +211,10 @@ let runCounter = 0;
 
 function when(b: Birthday) {
   return h('p', { class: 'when' },
-    h('b', { text: String(b.year) }),
-    h('span', { text: dayMonth(b.date) }),
-    h('span', { text: ageLabel(b.age) }));
+    h('span', { class: 'when-main' },
+      h('b', { text: String(b.year) }),
+      h('span', { class: 'when-date', text: dayMonth(b.date, lang) })),
+    h('span', { class: 'when-age', text: ageLabel(b.age) }));
 }
 const placeholder = (text: string, short = true, ...extra: (Node | null)[]) =>
   h('div', { class: short ? 'ph short' : 'ph' }, h('p', { class: 'txt', text }), ...extra.filter((n): n is Node => n != null));
@@ -366,7 +230,7 @@ function fallback(img: HTMLImageElement, original: string, giveUp: () => void) {
 }
 
 function retryButton(b: Birthday) {
-  const btn = h('button', { class: 'linkbtn', type: 'button', text: 'Coba lagi', 'aria-label': `Coba lagi memuat foto ${b.year}` });
+  const btn = h('button', { class: 'linkbtn', type: 'button', text: trApp.retry, 'aria-label': trApp.retryAria(b.year) });
   btn.addEventListener('click', () => {
     btn.disabled = true;
     ctx?.retry(b);
@@ -383,51 +247,51 @@ function statusBody(b: Birthday, text: string, withRetry: boolean): Node[] {
 function photoCard(b: Birthday, p: Photo): Node[] {
   const btn = h('button', {
     class: 'linkbtn detail', type: 'button', 'aria-haspopup': 'dialog',
-    'aria-label': `Buka detail: ${p.title}`, text: 'Buka detail',
+    'aria-label': trApp.detailAria(p.title), text: trApp.detail,
   });
   btn.addEventListener('click', () => openDetail(p, btn));
   return [
     h('div', { class: 'detail-row' },
       btn,
-      p.video ? h('span', { class: 'tag-inline mono', text: '▶ Video' }) : null),
+      p.video ? h('span', { class: 'tag-inline mono', text: trApp.videoTag }) : null),
     h('h2', { lang: 'en', text: p.title }),
     h('p', { class: 'excerpt', lang: 'en', text: p.excerpt }),
-    p.shifted ? h('p', { class: 'mono note', text: `Arsip kosong di hari itu. Ditampilkan ${human(p.date)}.` }) : null,
-    b.leapShift ? h('p', { class: 'mono note', text: 'Bukan tahun kabisat, jadi dipakai 28 Februari.' }) : null,
+    p.shifted ? h('p', { class: 'mono note', text: trApp.shiftedNote(human(p.date, lang)) }) : null,
+    b.leapShift ? h('p', { class: 'mono note', text: trApp.leapNote }) : null,
     h('p', { class: 'credit mono' },
       h('span', { text: p.credit || 'NASA APOD' }),
-      h('a', { href: p.link, target: '_blank', rel: 'noopener', 'aria-label': `Sumber NASA: ${p.title}`, text: 'Sumber NASA ↗' })),
+      h('a', { href: p.link, target: '_blank', rel: 'noopener', 'aria-label': trApp.sourceAria(p.title), text: trj.sourceLink })),
   ].filter(Boolean) as Node[];
 }
 
 function photoBody(b: Birthday, p: Photo): Node[] {
   const src = p.image || p.thumb;
-  const open = h('button', { class: 'open', type: 'button', 'aria-label': `Buka detail: ${p.title}` });
+  const open = h('button', { class: 'open', type: 'button', 'aria-label': trApp.detailAria(p.title) });
   open.addEventListener('click', () => openDetail(p, open));
   if (src) {
     const img = h('img', {
-      src: sized(src, 1280), alt: '', width: 1280, height: 853, loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer',
+      src: sized(src, 1280), alt: '', width: 1280, height: 853, loading: 'eager', decoding: 'async', referrerPolicy: 'no-referrer',
       sizes: '(max-width: 820px) 100vw, 42rem',
     });
     const set = srcset(src);
     if (set) img.srcset = set;
     open.append(img);
-    if (p.video) open.append(h('span', { class: 'tag mono', text: '▶ Video' }));
-    fallback(img, src, () => open.replaceWith(placeholder('Foto tidak bisa dimuat di sini. Buka lewat Sumber NASA di bawah.')));
+    if (p.video) open.append(h('span', { class: 'tag mono', text: trApp.videoTag }));
+    fallback(img, src, () => open.replaceWith(placeholder(trApp.fallbackPhoto)));
   } else {
     // e.g. a Vimeo video: no thumbnail to show, but the dialog can still play it
-    open.append(h('span', { class: 'ph' }, h('span', { class: 'txt mono', text: p.video ? '▶ Putar video' : 'Buka detail' })));
+    open.append(h('span', { class: 'ph' }, h('span', { class: 'txt mono', text: p.video ? trApp.playVideo : trApp.detail })));
   }
 
   return [
     open,
     h('h2', { lang: 'en', text: p.title }),
     h('p', { class: 'excerpt', lang: 'en', text: p.excerpt }),
-    p.shifted ? h('p', { class: 'mono note', text: `Arsip kosong di hari itu. Ditampilkan ${human(p.date)}.` }) : null,
-    b.leapShift ? h('p', { class: 'mono note', text: 'Bukan tahun kabisat, jadi dipakai 28 Februari.' }) : null,
+    p.shifted ? h('p', { class: 'mono note', text: trApp.shiftedNote(human(p.date, lang)) }) : null,
+    b.leapShift ? h('p', { class: 'mono note', text: trApp.leapNote }) : null,
     h('p', { class: 'credit mono' },
       h('span', { text: p.credit || 'NASA APOD' }),
-      h('a', { href: p.link, target: '_blank', rel: 'noopener', 'aria-label': `Sumber NASA: ${p.title}`, text: 'Sumber NASA ↗' })),
+      h('a', { href: p.link, target: '_blank', rel: 'noopener', 'aria-label': trApp.sourceAria(p.title), text: trj.sourceLink })),
   ].filter(Boolean) as Node[];
 }
 
@@ -441,24 +305,22 @@ function renderEntry(year: number) {
 
   if (st.kind === 'loading') {
     slot.setAttribute('aria-busy', 'true');
-    slot.replaceChildren(use3d ? statusNode(`Memuat APOD ${b.year}…`) : placeholder(`Memuat APOD ${b.year}…`, false));
+    slot.replaceChildren(use3d ? statusNode(trApp.loading(b.year)) : placeholder(trApp.loading(b.year), false));
     return;
   }
   slot.removeAttribute('aria-busy');
 
   if (st.kind === 'upcoming') {
-    const text = `Ulang tahun ${b.year} belum terjadi. Kembali ${human(st.nextDate)}.`;
+    const text = trApp.upcoming(b.year, human(st.nextDate, lang));
     slot.replaceChildren(use3d ? statusNode(text) : placeholder(text));
     return;
   }
   if (st.kind === 'missing') {
-    slot.replaceChildren(...statusBody(b,
-      st.notYet ? 'APOD hari ini belum terbit. Coba lagi nanti.' : 'Tidak ada APOD di sekitar tanggal ini.',
-      !!st.notYet));
+    slot.replaceChildren(...statusBody(b, st.notYet ? trApp.notYet : trApp.missing, !!st.notYet));
     return;
   }
   if (st.kind === 'error') {
-    slot.replaceChildren(...statusBody(b, `Gagal memuat foto ${b.year}. Periksa koneksi lalu coba lagi.`, true));
+    slot.replaceChildren(...statusBody(b, trApp.error(b.year), true));
     return;
   }
   slot.replaceChildren(...(use3d ? photoCard(b, st.p) : photoBody(b, st.p)));
@@ -529,6 +391,7 @@ async function ensureTrain() {
       fallbackToFlat();
     }, { once: true });
     applyTrainWindows();
+    train.setPaused(document.documentElement.classList.contains('motion-paused'));
     ensureObserver();
     requestAnimationFrame(() => { updateTrainVisibility(); syncTrain(true); });
   } catch {
@@ -539,42 +402,10 @@ async function ensureTrain() {
 }
 
 // ---------- a run ----------
-let heroYear = -1;
-
-function setHero(b: Birthday, p: Photo) {
-  const src = p.image || p.thumb;
-  if (!src || b.year <= heroYear) return;
-  heroYear = b.year;
-  // Preload first so the caption never describes a photo that is not on screen yet.
-  const pre = new Image();
-  pre.referrerPolicy = 'no-referrer';
-  pre.sizes = heroImg.sizes;
-  const set = srcset(src);
-  if (set) pre.srcset = set;
-  pre.src = sized(src, 1280);
-  pre.decode().then(() => {
-    if (b.year !== heroYear) return; // a newer year arrived meanwhile
-    if (set) heroImg.srcset = set; else heroImg.removeAttribute('srcset');
-    heroImg.src = pre.src;
-    heroImg.width = pre.naturalWidth;
-    heroImg.height = pre.naturalHeight;
-    heroImg.alt = `Foto APOD ${human(p.date)}: ${p.title}`;
-    heroCap.textContent = `${human(b.date)} · ${ageLabel(b.age)}`;
-    heroCredit.textContent = p.credit || 'NASA APOD';
-  }).catch(() => { /* keep the previous photo */ });
-}
-
-async function run(birth: string, origin: 'form' | 'url') {
-  input.removeAttribute('aria-invalid');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(birth) || birth < '1900-01-01') {
-    return invalid('Isi tanggal lahir lengkap, mulai tahun 1900.');
-  }
-  if (birth > today) return invalid('Tanggal lahir tidak boleh setelah hari ini.');
-
+async function run(birth: string) {
   const myId = ++runCounter;
-  heroYear = -1;
   current = null;
-  history.replaceState(null, '', `?lahir=${birth}`);
+  history.replaceState(null, '', `${route.journey}?lahir=${birth}`);
 
   const { past, next: upcoming } = birthdays(birth, today);
   const pre = past.filter((b) => b.date < ARCHIVE_START);
@@ -599,8 +430,10 @@ async function run(birth: string, origin: 'form' | 'url') {
     const range = first.year === last.year ? String(first.year) : `${first.year}–${last.year}`;
     items.push(h('li', { class: 'entry pre' },
       h('article', { class: 'ticket' },
-        h('p', { class: 'when' }, h('b', { text: range }), h('span', { text: first === last ? ageLabel(first.age) : `umur ${first.age}–${last.age}` })),
-        h('div', { class: 'body' }, statusNode(`${pre.length} ulang tahun terjadi sebelum arsip APOD dimulai (16 Juni 1995).`)))));
+        h('p', { class: 'when' },
+          h('span', { class: 'when-main' }, h('b', { text: range })),
+          h('span', { class: 'when-age', text: trApp.ageRange(first.age, last.age) })),
+        h('div', { class: 'body' }, statusNode(trApp.preStatus(pre.length))))));
   }
   for (const b of post) {
     const body = h('div', { class: 'body', 'aria-busy': 'true' });
@@ -629,21 +462,12 @@ async function run(birth: string, origin: 'form' | 'url') {
   years.replaceChildren(...yearItems);
 
   const span = post.length ? `${post[0].year}–${post[post.length - 1].year}` : '';
-  summary.textContent = post.length ? `${post.length} ulang tahun di arsip · ${span}` : 'Belum ada ulang tahun di arsip APOD';
-  if (pre.length) summary.append(h('span', { class: 'pre-inline', text: ` · ${pre.length} sebelum arsip` }));
+  summary.textContent = post.length ? trApp.summaryInArchive(post.length, span) : trApp.summaryEmpty;
+  if (pre.length) summary.append(h('span', { class: 'pre-inline', text: trApp.summaryPre(pre.length) }));
   strip.hidden = false;
   results.hidden = false;
   measure();
   spy();
-  // scrollIntoView honours scroll-padding and leaves a gap above the sticky
-  // strip; land the strip exactly on the top edge instead. A form submit
-  // hyperdrifts onto the journey; shared links land straight on it.
-  const land = () => {
-    const top = strip.getBoundingClientRect().top + scrollY;
-    scrollTo({ top, behavior: 'auto' });
-  };
-  if (origin === 'form' && !reduced()) warpJump(land);
-  else land();
 
   if (use3d) {
     if (train) applyTrainWindows();
@@ -651,18 +475,18 @@ async function run(birth: string, origin: 'form' | 'url') {
   }
 
   if (!post.length) {
-    status.textContent = 'Semua ulang tahunmu terjadi sebelum arsip APOD dimulai.';
+    status.textContent = trApp.allPre;
     if (train) train.setWindows([]);
     return;
   }
 
-  // Load photos: newest first (hero), then outward from the oldest (the first window).
+  // Load photos: newest first, then outward from the oldest (the first window).
   const outcome = new Map<number, 'ok' | 'missing' | 'error'>();
   function report() {
     if (ctx !== runCtx) return;
     const ok = [...outcome.values()].filter((v) => v === 'ok').length;
     const failed = [...outcome.values()].filter((v) => v === 'error').length;
-    status.textContent = `${ok} dari ${post.length} ulang tahun punya foto APOD.` + (failed ? ` ${failed} gagal dimuat.` : '');
+    status.textContent = trApp.report(ok, post.length, failed);
   }
 
   async function load(b: Birthday) {
@@ -688,7 +512,6 @@ async function run(birth: string, origin: 'form' | 'url') {
         runCtx.states.set(b.year, { kind: 'ok', b, p: r });
         renderEntry(b.year);
         train?.setWindow(idx, { status: 'ok', src: r.image || r.thumb, video: !!r.video });
-        setHero(b, r);
       }
     } catch {
       if (ctx !== runCtx) return;
@@ -700,7 +523,7 @@ async function run(birth: string, origin: 'form' | 'url') {
     edges();
   }
 
-  status.textContent = `Memuat ${post.length} foto ulang tahun…`;
+  status.textContent = trApp.loadingPhotos(post.length);
   const ordered: Birthday[] = [];
   if (post.length) {
     const rest = [...post];
@@ -717,28 +540,114 @@ async function run(birth: string, origin: 'form' | 'url') {
   report();
 }
 
-function invalid(msg: string) {
-  input.setAttribute('aria-invalid', 'true');
-  status.textContent = msg;
-  input.focus();
-  picker.close(); // focus alone would pop the calendar over the message
+// ---------- wiring ----------
+const SHARE_TITLE = (lang === 'en' ? import.meta.env.PUBLIC_SHARE_TITLE_EN : import.meta.env.PUBLIC_SHARE_TITLE) || trj.shareTitle;
+const SHARE_TEXT = (lang === 'en' ? import.meta.env.PUBLIC_SHARE_TEXT_EN : import.meta.env.PUBLIC_SHARE_TEXT) || trj.shareText;
+const shareMenu = $('share-menu');
+const shareX = $<HTMLAnchorElement>('share-x');
+const shareWa = $<HTMLAnchorElement>('share-wa');
+const shareIg = $<HTMLButtonElement>('share-ig');
+const shareCopy = $<HTMLButtonElement>('share-copy');
+const menuItems = () => [...shareMenu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+let shareTimer = 0;
+
+function showShareLabel(text: string, sr = text) {
+  clearTimeout(shareTimer);
+  share.textContent = text;
+  shareStatus.textContent = sr;
+  shareTimer = window.setTimeout(() => {
+    share.textContent = trj.share;
+    shareStatus.textContent = '';
+  }, 2000);
 }
 
-// ---------- wiring ----------
-form.addEventListener('submit', (e) => { e.preventDefault(); run(input.value, 'form'); });
-$('sample').addEventListener('click', () => { setBirth('1995-03-14'); run(input.value, 'form'); });
-// flatpickr swallows Enter in the field (parse, close, blur); submit once it has normalised the value.
-input.addEventListener('keydown', (e) => { if (e.key === 'Enter') setTimeout(() => form.requestSubmit()); });
+function toggleShareMenu(open: boolean, focusTrigger = false) {
+  shareMenu.hidden = !open;
+  share.setAttribute('aria-expanded', String(open));
+  if (open) {
+    const url = location.href;
+    shareX.href = `https://x.com/intent/post?text=${encodeURIComponent(SHARE_TITLE)}&url=${encodeURIComponent(url)}`;
+    shareWa.href = `https://wa.me/?text=${encodeURIComponent(`${SHARE_TEXT}\n${url}`)}`;
+    menuItems()[0]?.focus();
+  } else if (focusTrigger) {
+    share.focus();
+  }
+}
 
-share.addEventListener('click', async () => {
+async function copyShareLink(sr = trj.shareCopied) {
   try {
     await navigator.clipboard.writeText(location.href);
-    share.textContent = 'Tautan disalin';
+    showShareLabel(trj.shareCopied, sr);
   } catch {
-    share.textContent = 'Salin dari bilah alamat';
+    showShareLabel(trj.shareFailed, trj.shareFailedHint);
   }
-  setTimeout(() => (share.textContent = 'Salin tautan'), 2000);
+}
+
+share.addEventListener('click', () => toggleShareMenu(shareMenu.hidden));
+share.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !shareMenu.hidden) { e.preventDefault(); toggleShareMenu(false); }
+  if (e.key === 'ArrowDown' && shareMenu.hidden) { e.preventDefault(); toggleShareMenu(true); }
+});
+document.addEventListener('pointerdown', (e) => {
+  if (shareMenu.hidden) return;
+  const target = e.target as Node;
+  if (!shareMenu.contains(target) && target !== share) toggleShareMenu(false);
+});
+shareMenu.addEventListener('keydown', (e) => {
+  const items = menuItems();
+  const i = items.indexOf(document.activeElement as HTMLElement);
+  if (e.key === 'Escape') { e.preventDefault(); toggleShareMenu(false, true); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
+  else if (e.key === 'Home') { e.preventDefault(); items[0]?.focus(); }
+  else if (e.key === 'End') { e.preventDefault(); items[items.length - 1]?.focus(); }
+  else if (e.key === 'Tab') toggleShareMenu(false);
+});
+for (const item of menuItems()) {
+  if (item.id !== 'share-ig' && item.id !== 'share-copy') {
+    item.addEventListener('click', () => toggleShareMenu(false, true));
+  }
+}
+shareCopy.addEventListener('click', async () => {
+  toggleShareMenu(false, true);
+  await copyShareLink();
+});
+shareIg.addEventListener('click', () => {
+  toggleShareMenu(false, true);
+  const url = location.href;
+  if (navigator.share) {
+    navigator.share({ title: SHARE_TITLE, text: SHARE_TEXT, url })
+      .then(() => { shareStatus.textContent = trj.shared; })
+      .catch((err: unknown) => {
+        const aborted = typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError';
+        if (!aborted) void copyShareLink(trj.shareIgCopied);
+      });
+    return;
+  }
+  // Instagram has no web share endpoint: copy the link and open Instagram to paste there.
+  window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
+  void copyShareLink(trj.shareIgCopied);
+});
+
+addEventListener('motionchange', (e) => {
+  train?.setPaused(!!(e as CustomEvent<{ paused: boolean }>).detail?.paused);
+});
+
+document.querySelectorAll<HTMLAnchorElement>('[data-lang-link]').forEach((link) => {
+  const target = link.dataset.langLink;
+  if (target === 'id' || target === 'en') link.href = routes[target].journey + location.search;
 });
 
 const preset = new URLSearchParams(location.search).get('lahir');
-if (preset) { setBirth(preset); run(preset, 'url'); }
+if (!preset || !/^\d{4}-\d{2}-\d{2}$/.test(preset) || preset < '1900-01-01' || preset > today) {
+  location.replace(route.home);
+} else {
+  void run(preset);
+}
+
+const changeDate = $<HTMLAnchorElement>('change-date');
+changeDate?.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  warpJump(() => location.assign(route.home));
+});
