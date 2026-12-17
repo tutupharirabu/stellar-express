@@ -33,9 +33,11 @@ docs/screenshots/         tangkapan layar desktop, mobile, landscape, dialog
 
 ## Catatan teknis
 
-- **Kereta 3D**: Three.js dimuat lewat `import()` dinamis setelah tanggal diisi. Setiap tahun menjadi satu jendela; gambar APOD diambil hanya di sekitar jendela aktif (lebar 640px di ponsel, 1024px di desktop) dan teksturnya dilepas saat kamera menjauh. `prefers-reduced-motion` atau browser tanpa WebGL memakai daftar foto biasa sebagai fallback.
+- **Kereta 3D**: Three.js dimuat lewat `import()` dinamis setelah tanggal diisi. Setiap tahun menjadi satu jendela; gambar APOD dimuat sekali (lebar 640px di ponsel, 1024px di desktop) lalu teksturnya disimpan selama sesi, jadi foto tidak menghilang saat gulir cepat dari tahun awal ke akhir. Foto fallback juga tidak lazy-load. `prefers-reduced-motion` atau browser tanpa WebGL memakai daftar foto biasa.
 - **Data**: `https://science.nasa.gov/wp-json/wp/v2/apod-basic/YYMMDD`, diambil langsung dari browser pengunjung. Hasilnya disimpan di `localStorage` (arsip APOD tidak berubah). Kalau hari itu kosong, dicari hari terdekat sampai 3 hari dan diberi tanda.
 - **Foto lebih ringan**: URL `content/dam` NASA diganti ke `dynamicimage/assets?w=…` sehingga foto 1,46 MB jadi sekitar 84 KB. GIF lama tidak bisa diubah ukurannya, jadi dimuat apa adanya.
-- **Font**: Spectral dan IBM Plex Mono lewat Fonts API bawaan Astro. Diunduh saat build dan di-host sendiri, tanpa request ke Google saat situs dibuka.
+- **Font**: Familjen Grotesk untuk semua teks website lewat Fonts API bawaan Astro. Diunduh saat build dan di-host sendiri, tanpa request ke Google saat situs dibuka.
+- **Bahasa**: Indonesia di `/` dan `/perjalanan/`, Inggris di `/en/` dan `/en/perjalanan/`. Semua teks UI ada di `src/i18n.ts`; judul dan ringkasan APOD tetap bahasa Inggris dan diberi `lang="en"`.
+- **Aksesibilitas**: skip link ke konten utama, landmark `main`, tombol "Jeda gerak" untuk menghentikan video latar, twinkle, dan animasi kereta 3D, serta menghormati `prefers-reduced-motion`.
 - **Desain**: mengikuti style tile v2.1 dan `DESIGN.md` di folder proyek bersama OpenBot (`web-prototype/projects/langit-ultah/design/`).
 - Situs ini tidak berafiliasi dengan NASA. Gambar bertanda © milik pemotretnya.
