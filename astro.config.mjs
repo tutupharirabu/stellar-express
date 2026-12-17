@@ -6,22 +6,13 @@ import { defineConfig, fontProviders } from 'astro/config';
 export default defineConfig({
   fonts: [
     {
-      name: 'Spectral',
+      name: 'Familjen Grotesk',
       cssVariable: '--font-display',
       provider: fontProviders.google(),
-      weights: [300, 400],
+      weights: [400, 500, 600],
       styles: ['normal', 'italic'],
-      subsets: ['latin', 'latin-ext'],
-      fallbacks: ['Georgia', 'serif'],
-    },
-    {
-      name: 'IBM Plex Mono',
-      cssVariable: '--font-mono',
-      provider: fontProviders.google(),
-      weights: [400, 500],
-      styles: ['normal'],
-      subsets: ['latin', 'latin-ext'],
-      fallbacks: ['ui-monospace', 'monospace'],
+      subsets: ['latin'],
+      fallbacks: ['Helvetica Neue', 'Arial', 'sans-serif'],
     },
   ],
 });
