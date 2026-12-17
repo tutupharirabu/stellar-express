@@ -15,6 +15,12 @@ const id = {
   skip: 'Langsung ke konten',
   langNav: 'Pilih bahasa',
   motion: { pause: 'Jeda gerak', resume: 'Lanjutkan gerak' },
+  contact: {
+    menu: 'Kontak dan tautan',
+    contactMe: 'Contact me~',
+    github: 'GitHub',
+    site: 'Situs pribadi',
+  },
   meta: {
     homeTitle: 'Stellar Express — Siap menjelajah bintang di hari spesialmu',
     homeDescription: 'Stellar Express mengajakmu menyusuri tahun-tahun ulang tahunmu — di tiap tahun ada jendela gerbong dengan foto Astronomy Picture of the Day (APOD) NASA.',
@@ -130,6 +136,12 @@ const en: typeof id = {
   skip: 'Skip to content',
   langNav: 'Choose language',
   motion: { pause: 'Pause motion', resume: 'Resume motion' },
+  contact: {
+    menu: 'Contact and links',
+    contactMe: 'Contact me~',
+    github: 'GitHub',
+    site: 'Personal site',
+  },
   meta: {
     homeTitle: 'Stellar Express — Wander the stars on your birthday',
     homeDescription: "Hop aboard Stellar Express for a ride through your birthdays — a carriage window for every year, each holding NASA's Astronomy Picture of the Day (APOD).",
