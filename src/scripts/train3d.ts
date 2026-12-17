@@ -3,14 +3,14 @@
 // emblems, steam engine) flying through a starry nebula. Every APOD photo sits
 // in its own window; selecting a year pans the camera and zooms into it.
 // Loaded lazily from app.ts only when results are shown on a WebGL-capable,
-// motion-friendly device. Textures are fetched on demand near the active
-// window and disposed once the camera moves on, keeping GPU memory small.
+// motion-friendly device. Textures load once and stay on GPU for the session,
+// so fast scrolling never drops a photo that was already shown.
 import * as THREE from 'three';
 import { sized } from '../lib/apod';
 import {
   AXLE_Y, BODY_DEPTH, BOILER_R, BOILER_Y, BOILER_Z, CAB_CX, CAB_LEN, COACH_GAP,
-  COACH_LEN, COACH_PITCH, CROWN, DUST_TILE, EVICT_RADIUS, FOV, FRAME_H, FRAME_W,
-  HOLE_H, HOLE_W, LOAD_RADIUS, LOCO_AXLE_Y, LOCO_WHEELS, MARGIN, PER_COACH,
+  COACH_LEN, COACH_PITCH, CROWN, DUST_TILE, FOV, FRAME_H, FRAME_W,
+  HOLE_H, HOLE_W, LOCO_AXLE_Y, LOCO_WHEELS, MARGIN, PER_COACH,
   PHOTO_H, PHOTO_W, SPACING, TENDER_CX, TENDER_LEFT, TENDER_LEN, TENDER_RIGHT,
   WIN_Y, WHEEL_R,
 } from './train3d/constants';
@@ -38,6 +38,7 @@ export interface SkyTrain {
   focus(index: number, immediate?: boolean): void;
   resize(): void;
   setVisible(visible: boolean): void;
+  setPaused(paused: boolean): void;
   dispose(): void;
 }
 
@@ -330,6 +331,7 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
   let active = 0;
   let activeX = 0;
   let visible = false;
+  let paused = false;
   let running = false;
   let rafId = 0;
   let lastT = 0;
@@ -773,17 +775,7 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
     updateActiveVisuals();
   }
 
-  // ---------- textures on demand ----------
-  function evictFar() {
-    for (const w of windows) {
-      if (w.tex && Math.abs(w.index - active) > EVICT_RADIUS) {
-        w.tex.dispose();
-        w.tex = null;
-        w.material.map = placeholder;
-      }
-    }
-  }
-
+  // ---------- textures: load every year once, keep them for the session ----------
   async function loadTexture(win: Win) {
     if (win.dead || win.loading || win.status !== 'ok' || !win.src) return;
     const token = win.token;
@@ -817,7 +809,6 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
       win.tex = tex;
       win.material.map = tex;
       win.material.needsUpdate = true;
-      if (Math.abs(win.index - active) > EVICT_RADIUS) evictFar();
     } catch {
       // Keep the dark glass; the DOM card already reports any fetch failure.
     } finally {
@@ -828,12 +819,12 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
   }
 
   function pump() {
-    if (!visible || inflight >= 2) return;
-    const near = windows
-      .filter((w) => Math.abs(w.index - active) <= LOAD_RADIUS && !w.loading && !w.tex && w.status === 'ok' && !!w.src)
+    if (!visible || inflight >= 4) return;
+    const pending = windows
+      .filter((w) => !w.loading && !w.tex && w.status === 'ok' && !!w.src)
       .sort((a, b) => Math.abs(a.index - active) - Math.abs(b.index - active));
-    for (const w of near) {
-      if (inflight >= 2) break;
+    for (const w of pending) {
+      if (inflight >= 4) break;
       void loadTexture(w);
     }
   }
@@ -900,7 +891,6 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
     active = next;
     setTarget();
     updateActiveVisuals();
-    evictFar();
     pump();
 
     if (immediate) {
@@ -974,7 +964,7 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
   }
 
   function startLoop() {
-    if (running || !visible) return;
+    if (running || !visible || paused) return;
     running = true;
     lastT = 0;
     rafId = requestAnimationFrame(tick);
@@ -1048,6 +1038,11 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
     setVisible(v: boolean) {
       visible = v;
       applyVisible();
+    },
+    setPaused(value: boolean) {
+      paused = value;
+      if (paused) stopLoop();
+      else if (visible) startLoop();
     },
     dispose() {
       stopLoop();

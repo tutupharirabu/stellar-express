@@ -23,8 +23,6 @@ export const ROOF_RISE = 0.48;
 export const CROWN = BODY_SHOULDER + ROOF_RISE;
 export const WHEEL_R = 0.36;
 export const AXLE_Y = -1.45;
-export const LOAD_RADIUS = 2;
-export const EVICT_RADIUS = 2;
 
 // Locomotive + tender sit to the left of coach 0 (front faces -X).
 export const TENDER_LEN = 2.45;
