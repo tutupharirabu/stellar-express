@@ -1,0 +1,156 @@
+---
+import Footer from './Footer.astro';
+import HeaderControls from './HeaderControls.astro';
+import { routes, strings, type Lang } from '../i18n';
+
+interface Props { lang: Lang; }
+const { lang } = Astro.props;
+const t = strings[lang];
+const r = routes[lang];
+
+// Hero sample (shown before the visitor enters a date). Labelled "Contoh" in the caption.
+const HERO = 'https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/2023/march/Soul_Jimenez_3940.jpg';
+const sized = (w: number) => `${HERO.replace('/content/dam/', '/dynamicimage/assets/')}?w=${w}&fit=clip`;
+
+// Static preview of the sample journey (/perjalanan/?lahir=1995-03-14).
+// Titles, excerpts and credits come from NASA APOD for 14 March of each year.
+const DEMO = [
+  {
+    year: 1997, age: 2,
+    title: "Comet Hale-Bopp's Developing Tail",
+    excerpt: "Comet Hale-Bopp is living up to its expectations. Besides the brightness of its coma, a comet is typically remembered by the length of its tails.",
+    credit: 'Credit: A. Dimai & D. Ghirardo (Col Druscie Obs.)',
+    url: 'https://science.nasa.gov/image-article/apod-1997-march-14-comet-hale-bopps-developing-tail/',
+    img: 'https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/1997/march/halebopp4_aac_big.jpg',
+    alt: "Comet Hale-Bopp's Developing Tail",
+  },
+  {
+    year: 2005, age: 10,
+    title: 'The Fox Fur Nebula',
+    excerpt: 'The nebula surrounding bright star S Mon is filled with dark dust and glowing gas, shaped by energetic light and hot gas from young stars.',
+    credit: '© Russell Croman',
+    url: 'https://science.nasa.gov/image-article/apod-2005-march-14-the-fox-fur-nebula/',
+    img: 'https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/2005/march/foxfur_croman_big.jpg',
+    alt: 'The Fox Fur Nebula',
+  },
+  {
+    year: 2012, age: 17,
+    title: 'Angry Sun Erupting',
+    excerpt: "It's one of the baddest sunspot regions in years. Active Region 1429 has thrown off some of the most powerful flares of the current solar cycle.",
+    credit: '© Alan Friedman (Averted Imagination)',
+    url: 'https://science.nasa.gov/image-article/apod-2012-march-14-angry-sun-erupting/',
+    img: 'https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/2012/march/angrysun_friedman_1080.jpg',
+    alt: 'Angry Sun Erupting',
+  },
+  {
+    year: 2022, age: 27,
+    title: 'Star Formation in the Eagle Nebula',
+    excerpt: "Where do stars form? Star forming regions known as 'EGGs' are being uncovered at the end of this giant pillar of gas and dust in the Eagle Nebula (M16).",
+    credit: 'NASA/ESA/Hubble; © I. Diaz Bobillo & D. Gravinese',
+    url: 'https://science.nasa.gov/image-article/apod-2022-march-14-star-formation-in-the-eagle-nebula/',
+    img: 'https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/2022/march/Pillars_HstBibillo_1097.jpg',
+    alt: 'Star Formation in the Eagle Nebula',
+  },
+];
+const demoImg = (url: string, w: number) => `${url.replace('/content/dam/', '/dynamicimage/assets/')}?w=${w}&fit=clip`;
+const demoSet = (url: string) => `${demoImg(url, 640)} 640w, ${demoImg(url, 1280)} 1280w`;
+---
+<main id="main" class="hero-stack">
+  <div class="hero-sky" aria-hidden="true">
+    <video muted loop playsinline preload="metadata" poster="/brand/ascii-hero-poster.webp">
+      <source src="/brand/ascii-hero.mp4" type="video/mp4" />
+    </video>
+  </div>
+  <section class="hero-band" aria-labelledby="hero-title">
+    <div class="wrap hero">
+      <div>
+        <div class="brand-row">
+          <img class="brand-logo" src="/brand/seal-archive.webp" alt="" width="510" height="512" />
+          <p class="mono eyebrow">Stellar Express</p>
+          <HeaderControls lang={lang} page="home" />
+        </div>
+        <h1 id="hero-title">{t.home.h1Lead}<span class="mark">{t.home.h1Mark}</span>{t.home.h1Mid}<em>{t.home.h1Em}</em>{t.home.h1End}</h1>
+        <p class="lede">{t.home.lede}</p>
+        <p class="mono archive"><span class="mark">{t.home.archive}</span></p>
+
+        <form id="form" novalidate>
+          <label class="field" for="lahir">
+            <span class="mono">{t.home.birthLabel}</span>
+            <input id="lahir" type="text" name="lahir" autocomplete="bday" inputmode="numeric" placeholder={t.home.placeholder} required aria-describedby="lahir-hint status" />
+            <span class="mono hint" id="lahir-hint">{t.home.hint}</span>
+          </label>
+          <button class="btn" id="go" type="submit">{t.home.submit}</button>
+        </form>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </div>
+
+      <figure class="plate" id="hero-plate">
+        <img
+          id="hero-img"
+          src={sized(1280)}
+          srcset={`${sized(640)} 640w, ${sized(1280)} 1280w, ${sized(1920)} 1920w`}
+          sizes="(max-width: 920px) 100vw, 45vw"
+          width="1920" height="1253"
+          fetchpriority="high"
+          referrerpolicy="no-referrer"
+          alt={t.home.heroAlt}
+        />
+        <figcaption class="mono"><span id="hero-cap" class="mark">{t.home.heroCap}</span><span lang="en">© José Jiménez (Astromet)</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="demo-band" aria-labelledby="demo-title">
+    <div class="wrap">
+      <div class="demo-head">
+        <div>
+          <p class="mono eyebrow">{t.demo.eyebrow}</p>
+          <h2 id="demo-title">{t.demo.titleLead}<em>{t.demo.titleEm}</em>{t.demo.titleEnd}</h2>
+          <p class="demo-lede">{t.demo.lede}</p>
+        </div>
+        <div class="demo-controls">
+          <button class="demo-arrow" id="demo-prev" type="button" aria-label={t.demo.prevAria} aria-controls="demo-rail">‹</button>
+          <button class="demo-arrow" id="demo-next" type="button" aria-label={t.demo.nextAria} aria-controls="demo-rail">›</button>
+        </div>
+      </div>
+      <ol class="demo-rail" id="demo-rail" role="list" aria-label={t.demo.railAria}>
+        {DEMO.map((item) => (
+          <li class="demo-item">
+            <article class="demo-card">
+              <img
+                src={demoImg(item.img, 640)}
+                srcset={demoSet(item.img)}
+                sizes="(max-width: 640px) 78vw, 21rem"
+                alt={item.alt}
+                lang="en"
+                loading="eager"
+                decoding="async"
+                referrerpolicy="no-referrer"
+              />
+              <div class="demo-shade" aria-hidden="true"></div>
+              <div class="demo-copy">
+                <p class="mono demo-meta">{item.year} — {t.demo.age(item.age)}</p>
+                <h3 lang="en">{item.title}</h3>
+                <p class="demo-excerpt" lang="en">{item.excerpt}</p>
+                <p class="mono demo-credit"><span lang="en">{item.credit}</span> — <a href={item.url} target="_blank" rel="noopener">{t.demo.sourceLink}</a></p>
+              </div>
+            </article>
+          </li>
+        ))}
+      </ol>
+      <div class="demo-foot">
+        <div class="demo-dots" id="demo-dots"></div>
+        <a class="btn demo-cta" id="demo-cta" href={`${r.journey}?lahir=1995-03-14`}>{t.demo.cta} <span aria-hidden="true">→</span></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<Footer lang={lang} />
+
+<script>
+  import '../scripts/demo';
+</script>
+<script>
+  import '../scripts/landing';
+</script>

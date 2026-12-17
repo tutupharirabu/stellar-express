@@ -1,12 +1,14 @@
 ---
 import { Font } from 'astro:assets';
 import '../styles/global.css';
+import { strings, type Lang } from '../i18n';
 
-interface Props { title: string; description: string; }
-const { title, description } = Astro.props;
+interface Props { title: string; description: string; lang: Lang; skipHref?: string; }
+const { title, description, lang, skipHref = '#main' } = Astro.props;
+const t = strings[lang];
 ---
 <!doctype html>
-<html lang="id">
+<html lang={lang} dir="ltr">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -14,11 +16,15 @@ const { title, description } = Astro.props;
     <meta name="theme-color" content="#070A15" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <Font cssVariable="--font-display" preload={[{ weight: 300, style: 'normal' }]} />
-    <Font cssVariable="--font-mono" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <Font cssVariable="--font-display" preload={[{ weight: 500, style: 'normal' }]} />
   </head>
   <body>
+    <a class="skip-link" href={skipHref}>{t.skip}</a>
+    <div class="page-veil" aria-hidden="true"></div>
     <slot />
+    <script>
+      import '../scripts/motion';
+    </script>
   </body>
 </html>

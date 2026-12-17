@@ -1,0 +1,10 @@
+---
+import Base from '../../layouts/Base.astro';
+import Landing from '../../components/Landing.astro';
+import { strings } from '../../i18n';
+
+const t = strings.en;
+---
+<Base lang="en" title={t.meta.homeTitle} description={t.meta.homeDescription} skipHref="#main">
+  <Landing lang="en" />
+</Base>

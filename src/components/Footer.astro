@@ -1,0 +1,22 @@
+---
+import { strings, type Lang } from '../i18n';
+
+interface Props { lang: Lang; }
+const { lang } = Astro.props;
+const t = strings[lang].footer;
+---
+<footer class="foot">
+  <div class="foot-sky" aria-hidden="true">
+    <video muted loop playsinline preload="metadata" poster="/brand/ascii-earth-poster.webp">
+      <source src="/brand/ascii-earth.mp4" type="video/mp4" />
+    </video>
+  </div>
+  <div class="wrap">
+    <img class="foot-logo" src="/brand/seal-archive.webp" alt={t.logoAlt} width="510" height="512" />
+    <h2 class="mono">{t.heading}</h2>
+    <p>{t.p1}</p>
+    <p>{t.p2}</p>
+    <p>{t.p3a}<a href="https://science.nasa.gov/apod/" target="_blank" rel="noopener">{t.nasaApod}</a>{t.p3b}</p>
+    <p>{t.p4a}<a href="https://science.nasa.gov/apod/apod-faq/" target="_blank" rel="noopener">{t.faq}</a>{t.p4b}<a href="https://www.nasa.gov/nasa-brand-center/images-and-media/" target="_blank" rel="noopener">{t.media}</a>{t.p4c}</p>
+  </div>
+</footer>

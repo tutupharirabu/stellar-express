@@ -1,0 +1,20 @@
+---
+import { routes, strings, type Lang } from '../i18n';
+
+interface Props { lang: Lang; page: 'home' | 'journey'; }
+const { lang, page } = Astro.props;
+const t = strings[lang];
+---
+<div class="utility-controls">
+  <nav class="lang-switch" aria-label={t.langNav}>
+    <a href={routes.id[page]} hreflang="id" lang="id" data-lang-link="id" aria-current={lang === 'id' ? 'true' : undefined}>
+      <svg class="flag" width="20" height="14" viewBox="0 0 24 16" aria-hidden="true" focusable="false"><rect width="24" height="8" fill="#E11D2E" /><rect y="8" width="24" height="8" fill="#FFFFFF" /></svg>
+      <span>ID</span><span class="sr-only"> Bahasa Indonesia</span>
+    </a>
+    <a href={routes.en[page]} hreflang="en" lang="en" data-lang-link="en" aria-current={lang === 'en' ? 'true' : undefined}>
+      <svg class="flag" width="20" height="14" viewBox="0 0 24 16" aria-hidden="true" focusable="false"><rect width="24" height="16" fill="#012169" /><path d="M0 0l24 16M24 0L0 16" stroke="#FFFFFF" stroke-width="3.2" /><path d="M0 0l24 16M24 0L0 16" stroke="#C8102E" stroke-width="1.4" /><path d="M12 0v16M0 8h24" stroke="#FFFFFF" stroke-width="4.6" /><path d="M12 0v16M0 8h24" stroke="#C8102E" stroke-width="2.4" /></svg>
+      <span>EN</span><span class="sr-only"> English</span>
+    </a>
+  </nav>
+  <button class="motion-toggle" type="button" data-motion-toggle aria-pressed="false" data-label-pause={t.motion.pause} data-label-resume={t.motion.resume}>{t.motion.pause}</button>
+</div>

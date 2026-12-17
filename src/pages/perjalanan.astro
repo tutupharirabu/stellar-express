@@ -1,0 +1,10 @@
+---
+import Base from '../layouts/Base.astro';
+import Journey from '../components/Journey.astro';
+import { strings } from '../i18n';
+
+const t = strings.id;
+---
+<Base lang="id" title={t.meta.journeyTitle} description={t.meta.journeyDescription} skipHref="#results">
+  <Journey lang="id" />
+</Base>
