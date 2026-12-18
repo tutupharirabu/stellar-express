@@ -700,30 +700,23 @@ function nextTarget(dir: number, y: number, targets: number[]): number | null {
   return null;
 }
 let pageLock = 0;
-let wheelDelta = 0;
-let wheelTimer = 0;
+// Trackpads stream many small pixel deltas; a mouse wheel clicks one large
+// notch (or line/page units). Only the latter should be paged by script, so
+// trackpad scrolling keeps its native momentum and never gets swallowed.
+const WHEEL_NOTCH = 50;
 addEventListener('wheel', (e) => {
   if (!finePointer.matches || !use3d || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  if (e.deltaMode === 0 && Math.abs(e.deltaY) < WHEEL_NOTCH) return;
   if (dlg.open) return;
   const foot = document.querySelector<HTMLElement>('.foot');
   if (foot && scrollY > foot.getBoundingClientRect().top + scrollY + 2) return; // footer scrolls freely
   const dir = Math.sign(e.deltaY);
-  if (!dir || nextTarget(dir, scrollY, pageTargets()) == null) return; // no next snap point: native
+  if (!dir) return;
+  const to = nextTarget(dir, scrollY, pageTargets());
+  if (to == null) return; // no next snap point: native
   e.preventDefault();
-  const now = performance.now();
-  if (now < pageLock) { pageLock = Math.max(pageLock, now + 180); return; } // finish the glide first
-  if (Math.sign(wheelDelta) !== dir) wheelDelta = 0;
-  wheelDelta += e.deltaY;
-  clearTimeout(wheelTimer);
-  wheelTimer = window.setTimeout(() => {
-    const delta = wheelDelta;
-    wheelDelta = 0;
-    if (Math.abs(delta) < 12) return;
-    const to = nextTarget(delta > 0 ? 1 : -1, scrollY, pageTargets());
-    if (to == null) return;
-    pageLock = performance.now() + 800;
-    scrollTo({ top: to, behavior: reduced() ? 'auto' : 'smooth' });
-  }, 120);
+  if (performance.now() < pageLock) return; // a touch glide is still running
+  scrollTo({ top: to, behavior: reduced() ? 'auto' : 'smooth' });
 }, { passive: false });
 
 // Touch: a short vertical swipe glides to the previous/next year right away.
