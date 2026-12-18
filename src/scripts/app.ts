@@ -45,6 +45,9 @@ const share = $<HTMLButtonElement>('share');
 const shareStatus = $('share-status');
 const rail = $('rail');
 const canvas = $<HTMLCanvasElement>('sky-canvas');
+const resultsHead = document.querySelector<HTMLElement>('.results-head');
+const journeyMenuBtn = $<HTMLButtonElement>('journey-menu-btn');
+const headActions = $('head-actions');
 
 const today = todayIso();
 const ageLabel = trApp.age;
@@ -550,6 +553,7 @@ const shareIg = $<HTMLButtonElement>('share-ig');
 const shareCopy = $<HTMLButtonElement>('share-copy');
 const menuItems = () => [...shareMenu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 let shareTimer = 0;
+let shareFromMenu = false;
 
 function showShareLabel(text: string, sr = text) {
   clearTimeout(shareTimer);
@@ -565,12 +569,14 @@ function toggleShareMenu(open: boolean, focusTrigger = false) {
   shareMenu.hidden = !open;
   share.setAttribute('aria-expanded', String(open));
   if (open) {
+    shareFromMenu = !!resultsHead?.classList.contains('menu-open');
     const url = location.href;
     shareX.href = `https://x.com/intent/post?text=${encodeURIComponent(SHARE_TITLE)}&url=${encodeURIComponent(url)}`;
     shareWa.href = `https://wa.me/?text=${encodeURIComponent(`${SHARE_TEXT}\n${url}`)}`;
     menuItems()[0]?.focus();
   } else if (focusTrigger) {
-    share.focus();
+    const target = shareFromMenu && journeyMenuBtn?.getClientRects().length ? journeyMenuBtn : share;
+    target.focus();
   }
 }
 
@@ -628,6 +634,119 @@ shareIg.addEventListener('click', () => {
   window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
   void copyShareLink(trj.shareIgCopied);
 });
+
+// Mobile header: burger collapses the controls into a menu under the summary.
+function setHeadMenu(open: boolean, returnFocus = false) {
+  if (!resultsHead || !journeyMenuBtn) return;
+  resultsHead.classList.toggle('menu-open', open);
+  journeyMenuBtn.setAttribute('aria-expanded', String(open));
+  if (open) headActions.querySelector<HTMLElement>('a, button')?.focus();
+  else if (returnFocus) journeyMenuBtn.focus();
+}
+journeyMenuBtn?.addEventListener('click', () => {
+  setHeadMenu(journeyMenuBtn.getAttribute('aria-expanded') !== 'true');
+});
+resultsHead?.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && resultsHead.classList.contains('menu-open')) { e.preventDefault(); setHeadMenu(false, true); }
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!resultsHead?.classList.contains('menu-open')) return;
+  if (!resultsHead.contains(e.target as Node)) setHeadMenu(false);
+});
+headActions?.addEventListener('click', (e) => {
+  if (!resultsHead?.classList.contains('menu-open')) return;
+  const target = e.target as HTMLElement;
+  if (target.closest('#share')) setHeadMenu(false);
+  else if (target.closest('.motion-toggle')) setHeadMenu(false, true);
+  else if (target.closest('a')) setHeadMenu(false);
+});
+
+// Back to top (mobile/tablet): shows once the reader has scrolled into the journey.
+const toTop = $<HTMLButtonElement>('to-top');
+let toTopQueued = false;
+function syncToTop() {
+  toTopQueued = false;
+  toTop.classList.toggle('show', scrollY > innerHeight * 0.6);
+}
+addEventListener('scroll', () => {
+  if (!toTopQueued) { toTopQueued = true; requestAnimationFrame(syncToTop); }
+}, { passive: true });
+syncToTop();
+toTop.addEventListener('click', () => {
+  scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
+});
+
+// Desktop: one wheel gesture glides smoothly to the previous/next year.
+const finePointer = matchMedia('(min-width: 821px) and (hover: hover) and (pointer: fine)');
+const coarseSnap = matchMedia('(max-width: 820px) and (pointer: coarse)');
+function pageTargets(): number[] {
+  if (!ctx) return [0];
+  const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockStart) || 0;
+  const list = [0];
+  for (const li of rail.querySelectorAll<HTMLElement>('.entry')) {
+    if (li.getClientRects().length === 0) continue; // the pre-archive note is hidden on narrow screens
+    list.push(Math.round(li.getBoundingClientRect().top + scrollY - pad));
+  }
+  const foot = document.querySelector<HTMLElement>('.foot');
+  if (foot) list.push(Math.round(foot.getBoundingClientRect().top + scrollY));
+  return list;
+}
+function nextTarget(dir: number, y: number, targets: number[]): number | null {
+  if (dir > 0) {
+    for (const t of targets) if (t > y + 6) return t;
+    return null;
+  }
+  for (let i = targets.length - 1; i >= 0; i--) if (targets[i] < y - 6) return targets[i];
+  return null;
+}
+let pageLock = 0;
+let wheelDelta = 0;
+let wheelTimer = 0;
+addEventListener('wheel', (e) => {
+  if (!finePointer.matches || !use3d || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  if (dlg.open) return;
+  const foot = document.querySelector<HTMLElement>('.foot');
+  if (foot && scrollY > foot.getBoundingClientRect().top + scrollY + 2) return; // footer scrolls freely
+  const dir = Math.sign(e.deltaY);
+  if (!dir || nextTarget(dir, scrollY, pageTargets()) == null) return; // no next snap point: native
+  e.preventDefault();
+  const now = performance.now();
+  if (now < pageLock) { pageLock = Math.max(pageLock, now + 180); return; } // finish the glide first
+  if (Math.sign(wheelDelta) !== dir) wheelDelta = 0;
+  wheelDelta += e.deltaY;
+  clearTimeout(wheelTimer);
+  wheelTimer = window.setTimeout(() => {
+    const delta = wheelDelta;
+    wheelDelta = 0;
+    if (Math.abs(delta) < 12) return;
+    const to = nextTarget(delta > 0 ? 1 : -1, scrollY, pageTargets());
+    if (to == null) return;
+    pageLock = performance.now() + 800;
+    scrollTo({ top: to, behavior: reduced() ? 'auto' : 'smooth' });
+  }, 120);
+}, { passive: false });
+
+// Touch: a short swipe still advances exactly one year (snapping alone needs half a stop).
+let swipeFrom: { x: number; y: number } | null = null;
+addEventListener('touchstart', (e) => {
+  swipeFrom = coarseSnap.matches && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+}, { passive: true });
+addEventListener('touchcancel', () => { swipeFrom = null; }, { passive: true });
+addEventListener('touchend', (e) => {
+  const from = swipeFrom;
+  swipeFrom = null;
+  if (!from || !use3d || dlg.open || e.touches.length > 0) return;
+  const t = e.changedTouches[0];
+  if (!t) return;
+  const dy = from.y - t.clientY; // swipe up (scroll down) advances a year; swipe down goes back
+  const dx = from.x - t.clientX;
+  if (Math.abs(dy) < 24 || Math.abs(dy) < Math.abs(dx)) return;
+  const foot = document.querySelector<HTMLElement>('.foot');
+  if (foot && scrollY > foot.getBoundingClientRect().top + scrollY + 2) return; // footer reads freely
+  const to = nextTarget(dy > 0 ? 1 : -1, scrollY, pageTargets());
+  if (to == null) return;
+  scrollTo({ top: to, behavior: reduced() ? 'auto' : 'smooth' });
+}, { passive: true });
 
 addEventListener('motionchange', (e) => {
   train?.setPaused(!!(e as CustomEvent<{ paused: boolean }>).detail?.paused);

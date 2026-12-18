@@ -8,6 +8,8 @@ const { lang } = Astro.props;
 const r = strings[lang].journey;
 const home = routes[lang].home;
 ---
+<div class="snap-top" aria-hidden="true"></div>
+
 <canvas id="sky-canvas" class="sky3d" aria-hidden="true" hidden></canvas>
 
 <nav class="strip" id="strip" aria-label={r.jumpNav} hidden>
@@ -24,12 +26,15 @@ const home = routes[lang].home;
   <h1 class="sr-only">{r.h1}</h1>
   <div class="wrap results-head-wrap">
     <div class="results-head">
+      <button class="journey-menu-btn" id="journey-menu-btn" type="button" aria-expanded="false" aria-controls="head-actions" aria-label={r.menu}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+      </button>
       <div class="results-info">
         <p class="mono" id="summary"></p>
         <p class="mono journey-hint">{r.hint}</p>
         <p class="status" id="status" role="status" aria-live="polite"></p>
       </div>
-      <div class="head-actions">
+      <div class="head-actions" id="head-actions">
         <HeaderControls lang={lang} page="journey" />
         <button class="btn-ghost share-btn" id="share" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="share-menu">{r.share}</button>
         <a class="btn-ghost" id="change-date" href={home}>{r.changeDate}</a>
@@ -59,6 +64,11 @@ const home = routes[lang].home;
     <ol class="rail" id="rail" role="list"></ol>
   </div>
 </main>
+
+<button class="to-top" id="to-top" type="button">
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+  <span>{r.toTop}</span>
+</button>
 
 <Footer lang={lang} />
 
