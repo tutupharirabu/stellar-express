@@ -752,7 +752,11 @@ addEventListener('touchstart', (e) => {
 }, { passive: true });
 
 addEventListener('touchmove', (e) => {
-  if (!touchStart || touchHandled || touchCancelled || e.touches.length !== 1) return;
+  if (!touchStart || touchCancelled || e.touches.length !== 1) return;
+  if (touchHandled) {
+    if (e.cancelable) e.preventDefault();
+    return;
+  }
   const t = e.touches[0];
   const dx = touchStart.x - t.clientX;
   const dy = touchStart.y - t.clientY;
