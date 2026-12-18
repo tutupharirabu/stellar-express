@@ -1,11 +1,17 @@
 ---
 import { routes, strings, type Lang } from '../i18n';
+import Avatar from './Avatar.astro';
 
 interface Props { lang: Lang; page: 'home' | 'journey'; }
 const { lang, page } = Astro.props;
 const t = strings[lang];
 ---
 <div class="utility-controls">
+  {page === 'home' && (
+  <button class="home-menu-btn" id="home-menu-btn" type="button" aria-expanded="false" aria-controls="home-panel" aria-label={t.contact.menu}>
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+  </button>
+  )}
   <nav class="lang-switch" aria-label={t.langNav}>
     <a href={routes.id[page]} hreflang="id" lang="id" data-lang-link="id" aria-current={lang === 'id' ? 'true' : undefined}>
       <svg class="flag" width="20" height="14" viewBox="0 0 24 16" aria-hidden="true" focusable="false"><rect width="24" height="8" fill="#E11D2E" /><rect y="8" width="24" height="8" fill="#FFFFFF" /></svg>
@@ -20,7 +26,7 @@ const t = strings[lang];
   {page === 'home' && (
   <div class="contact-wrap">
     <button class="contact-btn" id="contact-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="contact-menu" aria-label={t.contact.menu}>
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="2048" height="2048" role="img" aria-label="Ink avatar"><defs><clipPath id="odd9oqwwl"><rect width="160" height="160" rx="80"/></clipPath></defs><g clip-path="url(#odd9oqwwl)" stroke-linecap="round" stroke-linejoin="round"><rect width="160" height="160" fill="#c8afff"/><g transform="translate(80 80) rotate(0) scale(1 1) translate(-80 -80)"><g id="odd9oqwwlhead"><path d="M12 176Q12 131 57 123L106 123Q149 131 148 176Z" fill="#fff" stroke="#181622" stroke-width="2.1"/><path d="M64 99L63 122Q60 128 51 129Q83 158 109 128Q97 126 96 120L96 101Z" fill="#fff" stroke="#181622" stroke-width="2.1"/><path d="M65 103L95 101L95 115Q82 126 65 120Z" fill="#181622" stroke="#181622" stroke-width="0"/><path d="M46 131Q81 166 114 130M33 150L31 163M129 149L132 164" fill="none" stroke="#181622" stroke-width="2.1"/><g transform="rotate(3 80 106)"><ellipse cx="43" cy="84" rx="10" ry="12" fill="#fff" stroke="#181622" stroke-width="2.1"/><path d="M39 84q2-7 7 1" fill="none" stroke="#181622" stroke-width="2.1"/><g transform="translate(160 0) scale(-1 1)"><ellipse cx="43" cy="84" rx="10" ry="12" fill="#fff" stroke="#181622" stroke-width="2.1"/><path d="M39 84q2-7 7 1" fill="none" stroke="#181622" stroke-width="2.1"/></g><path d="M43 68C43 42 60 31 82 31C110 31 120 49 118 78C117 102 111 117 87 119C62 121 47 109 45 89" fill="#fff" stroke="#181622" stroke-width="2.1"/><g transform="translate(2 0)"><g transform="rotate(8 63 69)"><path d="M56 69Q62 66 68 68" fill="none" stroke="#181622" stroke-width="3.2"/></g><g transform="translate(160 0) scale(-1 1)"><g transform="rotate(8 63 69)"><path d="M56 69Q62 66 68 68" fill="none" stroke="#181622" stroke-width="3.2"/></g></g><g class="of-blink"><ellipse cx="64" cy="80" rx="2.9" ry="4.6" fill="#181622" stroke="#181622" stroke-width="0"/><g transform="translate(160 0) scale(-1 1)"><ellipse cx="64" cy="80" rx="2.9" ry="4.6" fill="#181622" stroke="#181622" stroke-width="0"/></g></g><path d="M82 79q0 6 3 10q1 3-6 3" fill="none" stroke="#181622" stroke-width="1.8"/><path d="M55 91l-2 3m6-2-2 3m6-3-2 3" fill="none" stroke="#181622" stroke-width="1"/><g transform="translate(160 0) scale(-1 1)"><path d="M55 91l-2 3m6-2-2 3m6-3-2 3" fill="none" stroke="#181622" stroke-width="1"/></g><ellipse cx="56" cy="89" rx="0.9" ry="0.9" fill="#181622" stroke="#181622" stroke-width="0"/><ellipse cx="61" cy="92" rx="0.9" ry="0.9" fill="#181622" stroke="#181622" stroke-width="0"/><ellipse cx="63" cy="89" rx="0.9" ry="0.9" fill="#181622" stroke="#181622" stroke-width="0"/><g transform="translate(160 0) scale(-1 1)"><ellipse cx="56" cy="89" rx="0.9" ry="0.9" fill="#181622" stroke="#181622" stroke-width="0"/><ellipse cx="61" cy="92" rx="0.9" ry="0.9" fill="#181622" stroke="#181622" stroke-width="0"/><ellipse cx="63" cy="89" rx="0.9" ry="0.9" fill="#181622" stroke="#181622" stroke-width="0"/></g><path d="M72 98q10 3 20-1-1 13-10 13-9 0-10-12" fill="#181622" stroke="#181622" stroke-width="1.7"/><path d="M76 105q7-4 12 0-5 7-12 0" fill="#fff" stroke="#181622" stroke-width="0"/></g><path d="M40 76Q21 42 47 36C43 20 65 9 85 20Q120 6 124 35Q140 49 119 76L113 73L107 45Q79 65 60 52Q56 65 48 65L47 79Z" fill="#181622" stroke="#181622" stroke-width="2.1"/><path d="M52 32Q58 22 70 26M95 29Q111 24 113 37" fill="none" stroke="#fffaf2" stroke-width="1.6"/></g></g></g></g></svg>
+      <Avatar clipId="odd9oqwwl" />
     </button>
     <div class="contact-menu" id="contact-menu" role="menu" aria-labelledby="contact-btn" hidden>
       <a role="menuitem" href="mailto:hello@irfanzharauri.com">
@@ -35,6 +41,47 @@ const t = strings[lang];
         <svg class="contact-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.9 6h-2.8a15.7 15.7 0 0 0-1.4-3.4A8 8 0 0 1 18.9 8ZM12 4c.7 1 1.3 2.3 1.7 4h-3.4C10.7 6.3 11.3 5 12 4ZM4.3 14a8 8 0 0 1 0-4h3.2a16.5 16.5 0 0 0 0 4H4.3Zm.8 2h2.8c.3 1.2.8 2.4 1.4 3.4A8 8 0 0 1 5.1 16Zm2.8-8H5.1a8 8 0 0 1 4.2-3.4C8.7 5.6 8.2 6.8 7.9 8ZM12 20c-.7-1-1.3-2.3-1.7-4h3.4c-.4 1.7-1 3-1.7 4Zm2.1-6H9.9a14 14 0 0 1 0-4h4.2a14 14 0 0 1 0 4Zm.8 5.4c.6-1 1-2.2 1.4-3.4h2.8a8 8 0 0 1-4.2 3.4ZM16.5 14a16.5 16.5 0 0 0 0-4h3.2a8 8 0 0 1 0 4h-3.2Z"/></svg>
         <span>{t.contact.site}</span>
       </a>
+    </div>
+  </div>
+  )}
+  {page === 'home' && (
+  <div class="home-panel" id="home-panel" hidden>
+    <div class="home-panel-head">
+      <span class="home-avatar"><Avatar clipId="oddHomeAv" decorative /></span>
+      <span class="home-id">
+        <b>Irfan Zharauri</b>
+        <span>hello@irfanzharauri.com</span>
+      </span>
+    </div>
+    <div class="home-panel-group">
+      <a class="home-item" href="mailto:hello@irfanzharauri.com">
+        <svg class="contact-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg>
+        <span>{t.contact.contactMe}</span>
+      </a>
+      <a class="home-item" href="https://github.com/tutupharirabu" target="_blank" rel="noopener noreferrer">
+        <svg class="contact-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3Z"/></svg>
+        <span>{t.contact.github}</span>
+      </a>
+      <a class="home-item" href="https://zara.is-a.dev" target="_blank" rel="noopener noreferrer">
+        <svg class="contact-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.9 6h-2.8a15.7 15.7 0 0 0-1.4-3.4A8 8 0 0 1 18.9 8ZM12 4c.7 1 1.3 2.3 1.7 4h-3.4C10.7 6.3 11.3 5 12 4ZM4.3 14a8 8 0 0 1 0-4h3.2a16.5 16.5 0 0 0 0 4H4.3Zm.8 2h2.8c.3 1.2.8 2.4 1.4 3.4A8 8 0 0 1 5.1 16Zm2.8-8H5.1a8 8 0 0 1 4.2-3.4C8.7 5.6 8.2 6.8 7.9 8ZM12 20c-.7-1-1.3-2.3-1.7-4h3.4c-.4 1.7-1 3-1.7 4Zm2.1-6H9.9a14 14 0 0 1 0-4h4.2a14 14 0 0 1 0 4Zm.8 5.4c.6-1 1-2.2 1.4-3.4h2.8a8 8 0 0 1-4.2 3.4ZM16.5 14a16.5 16.5 0 0 0 0-4h3.2a8 8 0 0 1 0 4h-3.2Z"/></svg>
+        <span>{t.contact.site}</span>
+      </a>
+    </div>
+    <div class="home-panel-group">
+      <div class="home-tool-row">
+        <span class="home-tool-label">{t.langNav}</span>
+        <nav class="lang-switch" aria-label={t.langNav}>
+          <a href={routes.id[page]} hreflang="id" lang="id" aria-current={lang === 'id' ? 'true' : undefined}>
+            <svg class="flag" width="20" height="14" viewBox="0 0 24 16" aria-hidden="true" focusable="false"><rect width="24" height="8" fill="#E11D2E" /><rect y="8" width="24" height="8" fill="#FFFFFF" /></svg>
+            <span>ID</span><span class="sr-only"> Bahasa Indonesia</span>
+          </a>
+          <a href={routes.en[page]} hreflang="en" lang="en" aria-current={lang === 'en' ? 'true' : undefined}>
+            <svg class="flag" width="20" height="14" viewBox="0 0 24 16" aria-hidden="true" focusable="false"><rect width="24" height="16" fill="#012169" /><path d="M0 0l24 16M24 0L0 16" stroke="#FFFFFF" stroke-width="3.2" /><path d="M0 0l24 16M24 0L0 16" stroke="#C8102E" stroke-width="1.4" /><path d="M12 0v16M0 8h24" stroke="#FFFFFF" stroke-width="4.6" /><path d="M12 0v16M0 8h24" stroke="#C8102E" stroke-width="2.4" /></svg>
+            <span>EN</span><span class="sr-only"> English</span>
+          </a>
+        </nav>
+      </div>
+      <button class="motion-toggle" type="button" data-motion-toggle aria-pressed="false" data-label-pause={t.motion.pause} data-label-resume={t.motion.resume}>{t.motion.pause}</button>
     </div>
   </div>
   )}
@@ -79,5 +126,34 @@ const t = strings[lang];
     menu.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('[role="menuitem"]')) close(true);
     });
+  }
+
+  // Mobile home burger: same disclosure pattern as the journey page menu.
+  const homeBtn = document.getElementById('home-menu-btn') as HTMLButtonElement | null;
+  const homePanel = document.getElementById('home-panel') as HTMLElement | null;
+  if (homeBtn && homePanel) {
+    const setHome = (open: boolean, returnFocus = false) => {
+      homePanel.hidden = !open;
+      homeBtn.setAttribute('aria-expanded', String(open));
+      if (open) homePanel.querySelector<HTMLElement>('a, button')?.focus();
+      else if (returnFocus) homeBtn.focus();
+    };
+    homeBtn.addEventListener('click', () => setHome(homePanel.hidden));
+    homeBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' && homePanel.hidden) { e.preventDefault(); setHome(true); }
+      else if (e.key === 'Escape' && !homePanel.hidden) { e.preventDefault(); setHome(false); }
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (homePanel.hidden) return;
+      const target = e.target as Node;
+      if (!homePanel.contains(target) && !homeBtn.contains(target)) setHome(false);
+    });
+    homePanel.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); setHome(false, true); }
+    });
+    homePanel.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('a')) setHome(false);
+    });
+    matchMedia('(max-width: 700px)').addEventListener('change', (e) => { if (!e.matches) setHome(false); });
   }
 </script>
