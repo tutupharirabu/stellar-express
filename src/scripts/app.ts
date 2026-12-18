@@ -677,7 +677,7 @@ toTop.addEventListener('click', () => {
 });
 
 // Desktop: one wheel gesture glides smoothly to the previous/next year.
-const finePointer = matchMedia('(min-width: 821px) and (hover: hover) and (pointer: fine)');
+const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
 const coarseSnap = matchMedia('(max-width: 820px) and (pointer: coarse)');
 function pageTargets(): number[] {
   if (!ctx) return [0];
@@ -726,27 +726,50 @@ addEventListener('wheel', (e) => {
   }, 120);
 }, { passive: false });
 
-// Touch: a short swipe still advances exactly one year (snapping alone needs half a stop).
-let swipeFrom: { x: number; y: number } | null = null;
-addEventListener('touchstart', (e) => {
-  swipeFrom = coarseSnap.matches && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
-}, { passive: true });
-addEventListener('touchcancel', () => { swipeFrom = null; }, { passive: true });
-addEventListener('touchend', (e) => {
-  const from = swipeFrom;
-  swipeFrom = null;
-  if (!from || !use3d || dlg.open || e.touches.length > 0) return;
-  const t = e.changedTouches[0];
-  if (!t) return;
-  const dy = from.y - t.clientY; // swipe up (scroll down) advances a year; swipe down goes back
-  const dx = from.x - t.clientX;
-  if (Math.abs(dy) < 24 || Math.abs(dy) < Math.abs(dx)) return;
+// Touch: a short vertical swipe glides to the previous/next year right away.
+// Intercepting touchmove (instead of waiting for touchend) keeps the browser's
+// snap-back from cancelling the programmatic scroll on a sub-half-screen swipe.
+const TOUCH_SLOP = 14;
+let touchStart: { x: number; y: number } | null = null;
+let touchHandled = false;
+let touchCancelled = false;
+const footerStart = () => {
   const foot = document.querySelector<HTMLElement>('.foot');
-  if (foot && scrollY > foot.getBoundingClientRect().top + scrollY + 2) return; // footer reads freely
-  const to = nextTarget(dy > 0 ? 1 : -1, scrollY, pageTargets());
-  if (to == null) return;
-  scrollTo({ top: to, behavior: reduced() ? 'auto' : 'smooth' });
+  return foot ? foot.getBoundingClientRect().top + scrollY : null;
+};
+
+addEventListener('touchstart', (e) => {
+  touchHandled = false;
+  touchCancelled = false;
+  touchStart = null;
+  if (!coarseSnap.matches || !use3d || e.touches.length !== 1 || dlg.open) return;
+  const target = e.target as Element | null;
+  if (target?.closest('dialog, [role="menu"]')) return;
+  const footTop = footerStart();
+  if (footTop != null && scrollY > footTop + 2) return; // footer reads freely
+  if (performance.now() < pageLock) return;
+  touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
 }, { passive: true });
+
+addEventListener('touchmove', (e) => {
+  if (!touchStart || touchHandled || touchCancelled || e.touches.length !== 1) return;
+  const t = e.touches[0];
+  const dx = touchStart.x - t.clientX;
+  const dy = touchStart.y - t.clientY;
+  if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 8) { touchCancelled = true; return; } // horizontal gesture
+  if (Math.abs(dy) < TOUCH_SLOP || Math.abs(dx) > Math.abs(dy)) return;
+  const footTop = footerStart();
+  if (footTop != null && scrollY > footTop + 2) { touchCancelled = true; return; } // footer reads freely
+  const to = nextTarget(dy > 0 ? 1 : -1, scrollY, pageTargets());
+  if (to == null) { touchCancelled = true; return; } // top/bottom: let native scroll
+  e.preventDefault();
+  touchHandled = true;
+  pageLock = performance.now() + 700;
+  scrollTo({ top: to, behavior: reduced() ? 'auto' : 'smooth' });
+}, { passive: false });
+
+addEventListener('touchend', () => { touchStart = null; }, { passive: true });
+addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
 
 addEventListener('motionchange', (e) => {
   train?.setPaused(!!(e as CustomEvent<{ paused: boolean }>).detail?.paused);
