@@ -1,12 +1,48 @@
 # Stellar Express
 
-Siap menjelajah bintang di hari spesialmu.
+**Siap menjelajah bintang di hari spesialmu.**
 
-Masukkan tanggal lahir, lalu situs ini menampilkan foto Astronomy Picture of the Day (APOD) NASA untuk setiap ulang tahunmu sebagai jendela gerbong kereta langit, dari tahun lahir sampai sekarang.
+Stellar Express adalah situs web statis interaktif yang mengubah tanggal lahir menjadi sebuah perjalanan kereta malam melintasi arsip **Astronomy Picture of the Day (APOD)** NASA. Setiap ulang tahun menjadi satu jendela gerbong yang menampilkan foto APOD yang terbit pada hari itu, dari tahun kelahiran sampai tahun berjalan.
 
-Status: **live di situs OpenBot** (versi Astro, menggantikan prototype lama; aktif sampai 13 Jan 2027). Untuk update: `npm run build`, salin `dist/` ke `OpenBot/Shared/web-prototype/projects/langit-ultah/site-astro/`, lalu replace situs dengan persetujuan Irfan. Cadangan versi lama ada di `archive/`.
+Dibangun dengan **Astro**, **Three.js**, dan **TypeScript**, tanpa framework UI tambahan. Situs ini mendukung dua bahasa (Indonesia dan Inggris), ramah aksesibilitas, serta tetap berfungsi tanpa WebGL atau saat animasi dimatikan.
+
+## Fitur
+
+- **Perjalanan ulang tahun APOD** — masukkan tanggal lahir, lalu setiap ulang tahun ditampilkan sebagai foto APOD NASA untuk tanggal tersebut.
+- **Kereta malam 3D** — semua tahun bergerak sebagai rangkaian gerbong kereta di luar angkasa; setiap gerbong memiliki jendela dengan foto tahunnya. Jika WebGL tidak tersedia atau `prefers-reduced-motion` aktif, daftar kartu foto biasa dipakai sebagai fallback.
+- **Contoh perjalanan di halaman depan** — galeri empat jendela APOD dari contoh kelahiran 14 Maret 1995, lengkap dengan tautan ke perjalanan contoh.
+- **Panel detail APOD** — dialog berisi foto atau video APOD, judul, tanggal, ringkasan, kredit, tautan sumber NASA, dan resolusi penuh.
+- **Pencarian tanggal cerdas** — menangani tanggal yang tidak ada di arsip APOD (dicari sampai 3 hari ke kiri/kanan), tahun kabisat (29 Februari digeser ke 28 Februari di tahun bukan kabisat), ulang tahun yang belum tiba, dan tahun sebelum arsip APOD dimulai.
+- **Berbagi perjalanan** — bagikan tautan via X, WhatsApp, Instagram, atau salin tautan. Tanggal lahir ikut di URL `/perjalanan/?lahir=YYYY-MM-DD`.
+- **Dua bahasa** — Indonesia di `/` dan `/perjalanan/`, Inggris di `/en/` dan `/en/perjalanan/`, lengkap dengan pemilih bendera di header.
+- **Aksesibilitas** — skip link, landmark `main`, label ARIA, dialog native (`<dialog>`), fokus yang terjaga, atribut `lang`, live region, pengumuman status, dan kontrol "Jeda gerak".
+- **Animasi latar** — video loop ASCII di hero dan footer, grain halus yang bisa diatur, serta transisi warp saat berpindah halaman.
+- **Tampilan responsif** — navigasi tahun yang bisa di-swipe di ponsel, menu halaman untuk layar kecil, dan tombol kembali ke atas.
+
+## Cara kerja
+
+1. Pengunjung mengisi tanggal lahir di landasan (`/`) dengan format `DD-MM-YYYY` atau memilih lewat kalender. Validasi rentang: 1900 sampai hari ini.
+2. Sistem menghitung tanggal ulang tahun dari tahun lahir sampai tahun berjalan. Tahun lahir ditampilkan sebagai usia 0 / "baru lahir".
+3. Untuk setiap tanggal, situs meminta APOD ke NASA Science WordPress REST API (`/wp-json/wp/v2/apod-basic/YYMMDD`) langsung dari browser pengunjung.
+4. Jika tanggal tidak tersedia, kandidat hari terdekat sampai 3 hari dicari dan diberi catatan. Tahun sebelum 16 Juni 1995 (awal arsip APOD) dikelompokkan sebagai satu kartu pra-arsip.
+5. Hasil APOD disimpan di `localStorage` sehingga kunjungan berikutnya tidak meminta ulang data arsip yang sama.
+6. Foto dimuat melalui endpoint transformasi gambar NASA (`dynamicimage/assets?w=...`) agar ukurannya lebih ringan. Tekstur jendela kereta disimpan selama sesi, jadi gulir cepat dari tahun awal ke akhir tidak membuat foto menghilang.
+7. Di perjalanan, pengunjung dapat mengklik jendela atau kartu untuk membuka dialog detail, lalu berbagi tautan perjalanan.
+
+## Rute
+
+| Rute | Bahasa | Isi |
+| --- | --- | --- |
+| `/` | Indonesia | Landing: hero, pemilih tanggal lahir, galeri contoh, catatan |
+| `/perjalanan/` | Indonesia | Perjalanan kereta 3D / daftar kartu APOD (`?lahir=YYYY-MM-DD`) |
+| `/en/` | Inggris | Versi bahasa Inggris halaman landing |
+| `/en/perjalanan/` | Inggris | Versi bahasa Inggris halaman perjalanan (`?lahir=YYYY-MM-DD`) |
+
+Contoh perjalanan: `/perjalanan/?lahir=1995-03-14`.
 
 ## Menjalankan
+
+Butuh **Node 22.23 atau lebih baru**.
 
 ```sh
 npm install
@@ -15,29 +51,74 @@ npm run build     # hasil statis ke dist/
 npm run preview   # lihat hasil build
 ```
 
-Butuh Node 22.23 atau lebih baru. Dependensi runtime: Astro, Three.js (dimuat terpisah hanya saat kereta 3D dibutuhkan), dan flatpickr (kalender pemilih tanggal bertema).
+Dependensi utama: **Astro** (static site + Fonts API), **Three.js** (kereta 3D, dimuat dinamis), dan **flatpickr** (kalender tanggal lahir).
 
-## Struktur
+### Variabel lingkungan (opsional)
+
+Salin `.env.example` menjadi `.env` lalu sesuaikan teks tombol Bagikan:
+
+| Variabel | Keterangan |
+| --- | --- |
+| `PUBLIC_SHARE_TITLE` | Judul berbagi untuk halaman Indonesia |
+| `PUBLIC_SHARE_TEXT` | Teks berbagi untuk halaman Indonesia |
+| `PUBLIC_SHARE_TITLE_EN` | Judul berbagi untuk halaman Inggris |
+| `PUBLIC_SHARE_TEXT_EN` | Teks berbagi untuk halaman Inggris |
+
+Nilainya di-inline saat build; restart dev server atau jalankan `npm run build` ulang setelah mengubahnya.
+
+## Struktur proyek
 
 ```text
 src/
-├── pages/index.astro     halaman: hero, strip tahun, perjalanan kereta, catatan, dialog detail
-├── layouts/Base.astro    <head>, font, favicon
-├── styles/global.css     token desain v2.1 dan semua komponen
-├── lib/apod.ts           data: hitung tanggal, ambil APOD, rapikan teks, cache
-└── scripts/
-    ├── app.ts            perilaku halaman: form, strip tahun, status, dialog, sinkron kereta
-    └── train3d.ts        adegan kereta 3D (Three.js): satu jendela per tahun
-docs/screenshots/         tangkapan layar desktop, mobile, landscape, dialog
+├── pages/
+│   ├── index.astro             / (Indonesia)
+│   ├── perjalanan.astro        /perjalanan/ (Indonesia)
+│   └── en/
+│       ├── index.astro         /en/
+│       └── perjalanan.astro    /en/perjalanan/
+├── layouts/Base.astro          <head>, font, skip link, page veil
+├── components/
+│   ├── Landing.astro           hero, form tanggal, galeri demo, catatan
+│   ├── Journey.astro           kereta 3D, strip tahun, kartu, dialog, berbagi
+│   ├── Footer.astro            catatan APOD dan kredit
+│   └── HeaderControls.astro    pemilih bahasa, jeda gerak, menu kontak
+├── i18n.ts                     kamus ID/EN, rute, nama bulan
+├── lib/apod.ts                 hitung tanggal, ambil APOD, normalisasi, cache
+├── scripts/
+│   ├── landing.ts              validasi form, flatpickr, warp ke perjalanan
+│   ├── demo.ts                 galeri contoh: panah dan titik halaman
+│   ├── app.ts                  logika perjalanan, berbagi, dialog, status
+│   ├── motion.ts               kontrol jeda/lanjutkan gerak
+│   ├── warp.ts                 transisi warp antar halaman
+│   ├── train3d.ts              adegan kereta 3D (Three.js)
+│   └── train3d/                konstanta, geometri, tekstur, passer langit
+└── styles/global.css           token desain dan seluruh komponen
+public/
+├── favicon.png
+└── brand/                      seal, wordmark, emblem, ornamen, grain,
+                                video loop ASCII hero & footer
 ```
 
 ## Catatan teknis
 
-- **Kereta 3D**: Three.js dimuat lewat `import()` dinamis setelah tanggal diisi. Setiap tahun menjadi satu jendela; gambar APOD dimuat sekali (lebar 640px di ponsel, 1024px di desktop) lalu teksturnya disimpan selama sesi, jadi foto tidak menghilang saat gulir cepat dari tahun awal ke akhir. Foto fallback juga tidak lazy-load. `prefers-reduced-motion` atau browser tanpa WebGL memakai daftar foto biasa.
-- **Data**: `https://science.nasa.gov/wp-json/wp/v2/apod-basic/YYMMDD`, diambil langsung dari browser pengunjung. Hasilnya disimpan di `localStorage` (arsip APOD tidak berubah). Kalau hari itu kosong, dicari hari terdekat sampai 3 hari dan diberi tanda.
-- **Foto lebih ringan**: URL `content/dam` NASA diganti ke `dynamicimage/assets?w=…` sehingga foto 1,46 MB jadi sekitar 84 KB. GIF lama tidak bisa diubah ukurannya, jadi dimuat apa adanya.
-- **Font**: Familjen Grotesk untuk semua teks website lewat Fonts API bawaan Astro. Diunduh saat build dan di-host sendiri, tanpa request ke Google saat situs dibuka.
-- **Bahasa**: Indonesia di `/` dan `/perjalanan/`, Inggris di `/en/` dan `/en/perjalanan/`. Semua teks UI ada di `src/i18n.ts`; judul dan ringkasan APOD tetap bahasa Inggris dan diberi `lang="en"`.
-- **Aksesibilitas**: skip link ke konten utama, landmark `main`, tombol "Jeda gerak" untuk menghentikan video latar, twinkle, dan animasi kereta 3D, serta menghormati `prefers-reduced-motion`.
-- **Desain**: mengikuti style tile v2.1 dan `DESIGN.md` di folder proyek bersama OpenBot (`web-prototype/projects/langit-ultah/design/`).
-- Situs ini tidak berafiliasi dengan NASA. Gambar bertanda © milik pemotretnya.
+- **Kereta 3D** — Three.js diimpor dinamis hanya saat perjalanan membutuhkannya. Satu gerbong berisi beberapa jendela per tahun; tekstur foto APOD dimuat sekali lalu disimpan selama sesi (tanpa eviksi) agar gulir cepat tidak menampilkan jendela kosong. Objek langit latar (planet, asteroid, dan komet berekor) bergerak ringan selama kereta melaju.
+- **Fallback foto** — tanpa WebGL atau saat gerak dijeda, perjalanan dirender sebagai daftar kartu biasa. Foto tidak memakai lazy-loading agar seluruh ulang tahun tetap tampil saat digulir cepat.
+- **Data APOD** — diambil langsung dari browser pengunjung melalui REST API NASA Science, bukan dari server perantara. Tidak ada gambar APOD yang disimpan di repo ini.
+- **Penanganan tanggal** — tanggal kosong di arsip dicari sampai ±3 hari dan ditandai "tanggal terdekat"; 29 Februari di tahun bukan kabisat memakai 28 Februari; ulang tahun yang belum tiba menampilkan tanggal kapan bisa kembali.
+- **Bahasa** — semua teks UI ada di `src/i18n.ts`. Judul dan ringkasan APOD tetap berbahasa Inggris dan diberi atribut `lang="en"`.
+- **Tipografi** — Familjen Grotesk untuk seluruh teks situs lewat Astro Fonts API; font diunduh saat build dan di-host sendiri, tanpa request ke Google saat situs dibuka.
+- **Aksesibilitas & gerak** — skip link, landmark, label ARIA, dialog native, fokus yang dikembalikan, live region, dan tombol "Jeda gerak" yang menghentikan video latar, animasi twinkle, serta loop kereta 3D. `prefers-reduced-motion: reduce` menghormati preferensi pengguna sejak awal.
+- **Grain & latar** — grain memakai tekstur `public/brand/grain.webp` dan dapat diatur lewat token CSS `--grain-opacity` dan `--grain-size` di `src/styles/global.css`.
+- **Transisi halaman** — warp canvas di `src/scripts/warp.ts` diakhiri fade ke gelap, lalu halaman tujuan fade-in lewat `.page-veil`. Listener `pageshow` membersihkan canvas saat halaman dipulihkan dari back/forward cache.
+
+## Status & deploy
+
+Status: **live di situs OpenBot** (versi Astro, menggantikan prototype lama; aktif sampai 13 Jan 2027).
+
+Untuk memperbarui situs: jalankan `npm run build`, salin `dist/` ke `OpenBot/Shared/web-prototype/projects/langit-ultah/site-astro/`, lalu replace situs dengan persetujuan Irfan. Cadangan versi lama ada di `archive/`.
+
+## Kredit & lisensi
+
+- Gambar dan data berasal dari [NASA Astronomy Picture of the Day (APOD)](https://science.nasa.gov/apod/). Situs ini **tidak berafiliasi dengan NASA**.
+- Gambar berlabel © adalah milik pemotret yang tercantum di kreditnya; untuk memakai ulang, mintalah izin langsung kepada pemiliknya. Gambar buatan NASA umumnya bebas dipakai dengan mencantumkan NASA sebagai sumber, tetapi logo NASA tidak boleh digunakan. Lihat [FAQ APOD](https://science.nasa.gov/apod/apod-faq/) dan [pedoman media NASA](https://www.nasa.gov/nasa-brand-center/images-and-media/).
+- Data APOD diambil melalui REST API publik `science.nasa.gov`; situs ini tidak menyimpan salinan gambar APOD.
