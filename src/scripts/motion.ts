@@ -1,16 +1,28 @@
-// Pause/resume the decorative background videos and CSS twinkle animation.
+// Pause/resume the decorative background videos and CSS twinkle animation,
+// and only play videos while they are on screen in a visible tab.
 import { currentLang, strings } from '../i18n';
 
 const t = strings[currentLang()];
+const root = document.documentElement;
 const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-motion-toggle]'));
-const videos = () => document.querySelectorAll<HTMLVideoElement>('.hero-sky video, .foot-sky video');
+const videos = Array.from(document.querySelectorAll<HTMLVideoElement>('.hero-sky video, .foot-sky video'));
+const inView = new Set<HTMLVideoElement>();
+
+const canPlay = (video: HTMLVideoElement) =>
+  !root.classList.contains('motion-paused')
+  && document.visibilityState === 'visible'
+  && (inView.has(video) || !('IntersectionObserver' in window));
+
+const syncVideos = () => {
+  for (const video of videos) {
+    if (canPlay(video)) void video.play().catch(() => { /* autoplay blocked or video not ready */ });
+    else video.pause();
+  }
+};
 
 const setPaused = (paused: boolean) => {
-  document.documentElement.classList.toggle('motion-paused', paused);
-  videos().forEach((video) => {
-    if (paused) video.pause();
-    else void video.play().catch(() => { /* autoplay blocked or video not ready */ });
-  });
+  root.classList.toggle('motion-paused', paused);
+  syncVideos();
   window.dispatchEvent(new CustomEvent('motionchange', { detail: { paused } }));
   buttons.forEach((btn) => {
     btn.setAttribute('aria-pressed', String(paused));
@@ -18,7 +30,27 @@ const setPaused = (paused: boolean) => {
   });
 };
 
+if ('IntersectionObserver' in window) {
+  const io = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const el = entry.target;
+      if (el instanceof HTMLVideoElement) {
+        if (entry.isIntersecting) inView.add(el);
+        else inView.delete(el);
+      } else {
+        // Off-screen sections stop their speckle twinkle animation.
+        el.classList.toggle('offscreen', !entry.isIntersecting);
+      }
+    }
+    syncVideos();
+  }, { rootMargin: '0px' });
+  for (const video of videos) io.observe(video);
+  for (const section of document.querySelectorAll('.hero-band, .foot')) io.observe(section);
+}
+
+document.addEventListener('visibilitychange', syncVideos);
+
 setPaused(matchMedia('(prefers-reduced-motion: reduce)').matches);
 buttons.forEach((btn) => {
-  btn.addEventListener('click', () => setPaused(!document.documentElement.classList.contains('motion-paused')));
+  btn.addEventListener('click', () => setPaused(!root.classList.contains('motion-paused')));
 });

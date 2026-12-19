@@ -123,8 +123,9 @@ const demoSet = (url: string) => `${demoImg(url, 640)} 640w, ${demoImg(url, 1280
                 sizes="(max-width: 640px) 78vw, 21rem"
                 alt={item.alt}
                 lang="en"
-                loading="eager"
+                loading="lazy"
                 decoding="async"
+                fetchpriority="low"
                 referrerpolicy="no-referrer"
               />
               <div class="demo-shade" aria-hidden="true"></div>

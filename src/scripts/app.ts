@@ -93,7 +93,12 @@ const nudge = (dir: number) => scroller.scrollBy({ left: dir * scroller.clientWi
 prev.addEventListener('click', () => nudge(-1));
 next.addEventListener('click', () => nudge(1));
 scroller.addEventListener('scroll', edges, { passive: true });
-addEventListener('resize', () => { measure(); train?.resize(); });
+let resizeQueued = false;
+addEventListener('resize', () => {
+  if (resizeQueued) return;
+  resizeQueued = true;
+  requestAnimationFrame(() => { resizeQueued = false; measure(); train?.resize(); });
+});
 
 // Scroll-spy: the active year is the entry whose ticket is most visible.
 let current: HTMLElement | null = null;

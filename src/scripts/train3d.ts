@@ -780,7 +780,7 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
     if (win.dead || win.loading || win.status !== 'ok' || !win.src) return;
     const token = win.token;
     const src = win.src;
-    const url = sized(src, matchMedia('(pointer: coarse)').matches || window.innerWidth <= 820 ? 640 : 1024);
+    const url = sized(src, matchMedia('(pointer: coarse)').matches || window.innerWidth <= 820 ? 384 : 1024);
     win.loading = true;
     inflight++;
     try {

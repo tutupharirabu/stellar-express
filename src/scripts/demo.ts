@@ -40,9 +40,15 @@ if (rail) {
     dots.forEach((dot, i) => dot.setAttribute('aria-current', i === page ? 'true' : 'false'));
   };
 
+  let queued = false;
+  const queueUpdate = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; update(); });
+  };
   prev.addEventListener('click', () => scrollToPage(Math.max(0, Math.round(rail.scrollLeft / step()) - 1)));
   next.addEventListener('click', () => scrollToPage(Math.round(rail.scrollLeft / step()) + 1));
-  rail.addEventListener('scroll', () => requestAnimationFrame(update), { passive: true });
-  addEventListener('resize', update);
+  rail.addEventListener('scroll', queueUpdate, { passive: true });
+  addEventListener('resize', queueUpdate);
   update();
 }

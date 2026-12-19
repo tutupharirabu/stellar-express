@@ -71,6 +71,7 @@ a { color: var(--accent); text-decoration-thickness: .09em; text-underline-offse
 .foot { background: radial-gradient(60% 120% at 50% 0%, rgb(88 70 190 / .2), transparent 70%), var(--bg); }
 /* star speckle + brass divider with a star at its centre */
 .hero-band::before, .foot::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--speckle); background-size: 340px 340px; pointer-events: none; animation: twinkle 7s ease-in-out infinite alternate; }
+.hero-band.offscreen::before, .foot.offscreen::before { animation-play-state: paused; }
 .foot::after { content: ""; position: absolute; inset-inline: 0; block-size: 1rem; pointer-events: none;
   background: var(--star) center / .6rem no-repeat, linear-gradient(90deg, transparent, var(--gold-line) 18%, var(--gold-line) 82%, transparent) center / 100% 1px no-repeat;
   inset-block-start: 0; }
