@@ -1,11 +1,21 @@
 ---
 import { Font } from 'astro:assets';
 import '../styles/global.css';
-import { strings, type Lang } from '../i18n';
+import { strings, routes, type Lang } from '../i18n';
 
 interface Props { title: string; description: string; lang: Lang; skipHref?: string; }
 const { title, description, lang, skipHref = '#main' } = Astro.props;
 const t = strings[lang];
+const siteUrl = (import.meta.env.PUBLIC_SITE_URL ?? '').trim().replace(/\/+$/, '');
+const hasSite = siteUrl !== '';
+const ogLocale = { id: 'id_ID', en: 'en_US' } as const;
+const otherLang: Lang = lang === 'id' ? 'en' : 'id';
+const path = Astro.url.pathname;
+const norm = (p: string) => p.replace(/\/+$/, '') || '/';
+const pageKey = (['home', 'journey'] as const).find((k) => norm(routes[lang][k]) === norm(path));
+const pages = hasSite && pageKey ? (['id', 'en'] as const).map((l) => ({ lang: l, href: siteUrl + routes[l][pageKey] })) : [];
+const canonical = siteUrl + path;
+const ogImage = siteUrl + '/brand/og.jpg';
 ---
 <!doctype html>
 <html lang={lang} dir="ltr">
@@ -16,6 +26,24 @@ const t = strings[lang];
     <meta name="theme-color" content="#070A15" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Stellar Express" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:locale" content={ogLocale[lang]} />
+    <meta property="og:locale:alternate" content={ogLocale[otherLang]} />
+    <meta name="twitter:card" content="summary_large_image" />
+    {hasSite && (
+      <>
+        <link rel="canonical" href={canonical} />
+        <meta property="og:url" content={canonical} />
+        <meta property="og:image" content={ogImage} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content={title} />
+        {pages.map((p) => <link rel="alternate" hreflang={p.lang} href={p.href} />)}
+      </>
+    )}
     <link rel="icon" type="image/png" href="/favicon.png" />
     <Font cssVariable="--font-display" preload={[{ weight: 500, style: 'normal' }]} />
   </head>

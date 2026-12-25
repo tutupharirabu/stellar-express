@@ -93,8 +93,7 @@ const id = {
     shareText: 'Satu jendela gerbong APOD NASA untuk tiap ulang tahunku — Stellar Express',
     shared: 'Dibagikan',
     shareCopied: 'Tautan disalin',
-    shareFailed: 'Gagal menyalin',
-    shareFailedHint: 'Salin dari bilah alamat',
+    shareFailed: 'Tautan gagal disalin. Salin dari bilah alamat.',
     shareIgCopied: 'Tautan disalin — tempel di Instagram',
   },
   app: {
@@ -129,6 +128,11 @@ const id = {
   },
   landing: {
     invalidFormat: 'Isi tanggal lahir dengan format DD-MM-YYYY.',
+    invalidDate: 'Tanggal itu tidak ada di kalender. Periksa hari dan bulannya.',
+    badLink: 'Tautan perjalanan itu tidak memuat tanggal lahir yang valid. Isi tanggal lahirmu di sini.',
+    touchHint: 'Pilih tanggal lewat kalender. Cuma tersimpan di peramban ini.',
+    prevMonth: 'Bulan sebelumnya',
+    nextMonth: 'Bulan berikutnya',
     invalidOld: 'Tahun lahir tidak boleh sebelum 1900.',
     invalidFuture: 'Tanggal lahir tidak bisa di masa depan.',
   },
@@ -216,8 +220,7 @@ const en: typeof id = {
     shareText: 'One carriage window of NASA APOD for every birthday — Stellar Express',
     shared: 'Shared',
     shareCopied: 'Link copied',
-    shareFailed: "Couldn't copy",
-    shareFailedHint: 'Copy it from the address bar',
+    shareFailed: "Couldn't copy the link. Copy it from the address bar.",
     shareIgCopied: 'Link copied — paste it into Instagram',
   },
   app: {
@@ -252,6 +255,11 @@ const en: typeof id = {
   },
   landing: {
     invalidFormat: 'Use DD-MM-YYYY for your date of birth.',
+    invalidDate: "That date isn't on the calendar. Check the day and month.",
+    badLink: "That journey link has no valid date of birth. Enter yours here.",
+    touchHint: 'Pick your date from the calendar. Saved in this browser only.',
+    prevMonth: 'Previous month',
+    nextMonth: 'Next month',
     invalidOld: 'Date of birth must be 1900 or later.',
     invalidFuture: "Date of birth can't be in the future.",
   },

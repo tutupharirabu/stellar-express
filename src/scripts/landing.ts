@@ -24,6 +24,7 @@ if (preset) {
 const picker = flatpickr(input, {
   locale: lang === 'id' ? Indonesian : undefined, dateFormat: 'd-m-Y', minDate: new Date(1900, 0, 1), maxDate: todayDate,
   allowInput: true, disableMobile: true,
+  onChange: () => clearError(),
 });
 // flatpickr's month/year header controls lack id/name; label them so DevTools'
 // form-field audit stays quiet (they sit outside the form).
@@ -32,45 +33,57 @@ for (const [sel, attr] of [
   ['.cur-year', 'lahir-year'],
 ] as const) {
   const field = picker.calendarContainer.querySelector<HTMLElement>(sel);
-  if (field) { field.id = attr; field.setAttribute('name', attr); }
+  if (field) { field.id = attr; field.setAttribute('name', attr); field.tabIndex = 0; }
 }
 // Touch: calendar only, so the keyboard does not cover it (the year field in the header still types).
-if (matchMedia('(pointer: coarse)').matches) input.inputMode = 'none';
-
-function invalid(msg: string) {
-  input.setAttribute('aria-invalid', 'true');
-  status.textContent = msg;
-  input.focus();
-  picker.close(); // focus alone would pop the calendar over the message
+if (matchMedia('(pointer: coarse)').matches) {
+  input.inputMode = 'none';
+  $('lahir-hint').textContent = t.touchHint;
 }
 
-function toIso(value: string): string | null {
-  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value.trim());
-  if (!m) return null;
-  const [, dd, mm, yyyy] = m;
-  const iso = `${yyyy}-${mm}-${dd}`;
-  const parsed = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(parsed.getTime()) || parsed.getFullYear() !== +yyyy || parsed.getMonth() + 1 !== +mm || parsed.getDate() !== +dd) return null;
-  return iso;
+function dmy(iso: string) { return `${iso.slice(8)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}`; }
+
+// Accepts D-M-YYYY (separator - / . or space) or the YYYY-MM-DD that browser autofill uses.
+function parseBirth(value: string): { iso: string } | { error: string } {
+  const v = value.trim();
+  const dmyMatch = /^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4})$/.exec(v);
+  const parts = dmyMatch ? dmyMatch.slice(1).reverse() : /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v)?.slice(1);
+  if (!parts) return { error: t.invalidFormat };
+  const [y, m, d] = parts.map(Number);
+  const date = new Date(y, m - 1, d);
+  if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) return { error: t.invalidDate };
+  const iso = parts.map((p) => p.padStart(2, '0')).join('-');
+  if (iso < '1900-01-01') return { error: t.invalidOld };
+  if (iso > today) return { error: t.invalidFuture };
+  return { iso };
+}
+
+// flatpickr re-reads typed text on blur and outside clicks and guesses (31-02 became 3 March).
+// Only dates that pass our own check get through; anything else stays as typed for go() to explain.
+const setDate = picker.setDate;
+picker.setDate = (value, triggerChange, format) => {
+  if (typeof value !== 'string' || !value) return setDate(value, triggerChange, format);
+  const birth = parseBirth(value);
+  if ('iso' in birth) setDate(dmy(birth.iso), triggerChange, 'd-m-Y');
+};
+
+function clearError() {
+  input.removeAttribute('aria-invalid');
+  status.textContent = '';
 }
 
 function go() {
-  input.removeAttribute('aria-invalid');
-  const birth = toIso(input.value);
-  if (!birth) {
-    invalid(t.invalidFormat);
+  const birth = parseBirth(input.value);
+  if ('error' in birth) {
+    input.setAttribute('aria-invalid', 'true');
+    status.textContent = birth.error;
+    input.focus();
+    picker.close(); // focus alone would pop the calendar over the message
     return;
   }
-  if (birth < '1900-01-01') {
-    invalid(t.invalidOld);
-    return;
-  }
-  if (birth > today) {
-    invalid(t.invalidFuture);
-    return;
-  }
-  const url = `${route.journey}?lahir=${encodeURIComponent(birth)}`;
-  warpJump(() => location.assign(url));
+  clearError();
+  input.value = dmy(birth.iso);
+  warpJump(() => location.assign(`${route.journey}?lahir=${birth.iso}`));
 }
 
 form.addEventListener('submit', (e) => { e.preventDefault(); go(); });
@@ -80,5 +93,36 @@ demoCta?.addEventListener('click', (e) => {
   e.preventDefault();
   warpJump(() => location.assign(demoCta.href));
 });
-// flatpickr swallows Enter in the field (parse, close, blur); submit once it has normalised the value.
-input.addEventListener('keydown', (e) => { if (e.key === 'Enter') setTimeout(() => form.requestSubmit()); });
+// Enter in the field submits the form; flatpickr would blur the field and cancel that.
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') e.stopImmediatePropagation();
+  if (e.key === 'ArrowDown') { // the way into the calendar without a mouse
+    e.preventDefault();
+    picker.setDate(input.value);
+    picker.open();
+    picker.calendarContainer.querySelector<HTMLElement>('.flatpickr-day:is(.selected, .today)')?.focus();
+  }
+}, { capture: true });
+// Editing clears the previous error; the message belongs to the attempt that failed.
+input.addEventListener('input', clearError);
+// Shift+Tab from a day reaches the month and year controls; flatpickr would jump back to the field.
+picker.daysContainer?.addEventListener('keydown', (e) => { if (e.key === 'Tab') e.stopPropagation(); });
+// flatpickr's month arrows are spans: make them keyboard buttons that keep the calendar open.
+picker.calendarContainer.querySelectorAll<HTMLElement>('.flatpickr-prev-month, .flatpickr-next-month').forEach((el) => {
+  const prev = el.classList.contains('flatpickr-prev-month');
+  el.setAttribute('role', 'button');
+  el.setAttribute('aria-label', prev ? t.prevMonth : t.nextMonth);
+  el.tabIndex = 0;
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    picker.changeMonth(prev ? -1 : 1);
+    // changeMonth rebuilds the header; keep keyboard focus on the same arrow.
+    picker.calendarContainer.querySelector<HTMLElement>(prev ? '.flatpickr-prev-month' : '.flatpickr-next-month')?.focus();
+  });
+});
+// The journey page sends bad links here; say so once, then drop the param so a reload stays quiet.
+if (new URLSearchParams(location.search).get('galat') === 'tautan') {
+  status.textContent = t.badLink;
+  history.replaceState(null, '', location.pathname);
+}

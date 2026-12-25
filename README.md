@@ -63,8 +63,11 @@ Salin `.env.example` menjadi `.env` lalu sesuaikan teks tombol Bagikan:
 | `PUBLIC_SHARE_TEXT` | Teks berbagi untuk halaman Indonesia |
 | `PUBLIC_SHARE_TITLE_EN` | Judul berbagi untuk halaman Inggris |
 | `PUBLIC_SHARE_TEXT_EN` | Teks berbagi untuk halaman Inggris |
+| `PUBLIC_SITE_URL` | Alamat publik situs (tanpa `/` di akhir); mengaktifkan canonical, `og:url`, `og:image`, dan hreflang absolut. Kosongkan saat pengembangan lokal |
 
 Nilainya di-inline saat build; restart dev server atau jalankan `npm run build` ulang setelah mengubahnya.
+
+`PUBLIC_SITE_URL` wajib diisi saat deploy agar tautan yang dibagikan menampilkan pratinjau gambar; jika kosong, tag tersebut tidak dikeluarkan sama sekali.
 
 ## Struktur proyek
 

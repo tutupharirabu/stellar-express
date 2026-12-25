@@ -38,7 +38,6 @@ const home = routes[lang].home;
         <HeaderControls lang={lang} page="journey" />
         <button class="btn-ghost share-btn" id="share" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="share-menu">{r.share}</button>
         <a class="btn-ghost" id="change-date" href={home}>{r.changeDate}</a>
-        <span class="sr-only" id="share-status" role="status" aria-live="polite"></span>
       </div>
     </div>
     <div class="share-menu" id="share-menu" role="menu" aria-labelledby="share" hidden>
@@ -69,6 +68,7 @@ const home = routes[lang].home;
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
   <span>{r.toTop}</span>
 </button>
+<p class="toast" id="share-status" role="status" aria-live="polite"></p>
 
 <Footer lang={lang} />
 

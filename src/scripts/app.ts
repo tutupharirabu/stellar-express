@@ -4,7 +4,6 @@ import {
   type Apod, type Birthday,
 } from '../lib/apod';
 import type { SkyTrain, WindowInfo } from './train3d';
-import { warpJump } from './warp';
 import { currentLang, routes, strings } from '../i18n';
 
 const lang = currentLang();
@@ -72,13 +71,20 @@ let resultsObserver: IntersectionObserver | null = null;
 if (!use3d) document.documentElement.classList.add('no-3d');
 
 // ---------- year strip ----------
+// Prev/next count from a step that is still gliding, so fast clicks advance one year each.
+let stepIdx = -1;
+function linkedYears() { return [...years.querySelectorAll<HTMLAnchorElement>('a[href^="#y"]')]; }
+function yearPos() {
+  return stepIdx >= 0 ? stepIdx : linkedYears().findIndex((a) => a.hash === `#y${current?.dataset.year}`);
+}
 function edges() {
   const l = scroller.scrollLeft > 2;
   const r = scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 2;
   scroller.classList.toggle('more-l', l);
   scroller.classList.toggle('more-r', r);
-  prev.disabled = !l;
-  next.disabled = !r;
+  const i = yearPos();
+  prev.disabled = i <= 0;
+  next.disabled = i >= linkedYears().length - 1;
 }
 function measure() {
   document.documentElement.style.setProperty('--strip-h', `${strip.offsetHeight}px`);
@@ -89,9 +95,18 @@ function centre(link: HTMLElement, smooth: boolean) {
     - (scroller.clientWidth - link.offsetWidth) / 2;
   scroller.scrollTo({ left, behavior: smooth && !reduced() ? 'smooth' : 'auto' });
 }
-const nudge = (dir: number) => scroller.scrollBy({ left: dir * scroller.clientWidth * 0.6, behavior: reduced() ? 'auto' : 'smooth' });
-prev.addEventListener('click', () => nudge(-1));
-next.addEventListener('click', () => nudge(1));
+function goTo(i: number) {
+  const link = linkedYears()[i];
+  if (!link) return;
+  stepIdx = i;
+  document.getElementById(link.hash.slice(1))?.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
+  edges();
+}
+prev.addEventListener('click', () => goTo(yearPos() - 1));
+next.addEventListener('click', () => goTo(yearPos() + 1));
+// The link still sets the hash; Chromium alone ignores the jump while another glide is running.
+years.addEventListener('click', (e) => goTo(linkedYears().indexOf((e.target as Element).closest('a')!)));
+addEventListener('scrollend', () => { stepIdx = -1; edges(); });
 scroller.addEventListener('scroll', edges, { passive: true });
 let resizeQueued = false;
 addEventListener('resize', () => {
@@ -126,9 +141,15 @@ function spy() {
   current = cur;
   if (!cur) return;
   cur.classList.add('now');
-  const link = years.querySelector<HTMLElement>(`a[href="#y${cur.dataset.year}"]`);
-  if (link) { link.setAttribute('aria-current', 'true'); centre(link, true); }
+  const link = years.querySelector<HTMLAnchorElement>(`a[href="#y${cur.dataset.year}"]`);
+  if (link) {
+    link.setAttribute('aria-current', 'true');
+    centre(link, true);
+    if (linkedYears()[stepIdx] === link) stepIdx = -1; // Safari before 26.2 has no scrollend
+  }
   syncTrain();
+  syncLangLinks();
+  edges();
 }
 addEventListener('scroll', () => { if (!spyQueued) { spyQueued = true; requestAnimationFrame(spy); } }, { passive: true });
 
@@ -411,7 +432,7 @@ async function ensureTrain() {
 async function run(birth: string) {
   const myId = ++runCounter;
   current = null;
-  history.replaceState(null, '', `${route.journey}?lahir=${birth}`);
+  history.replaceState(null, '', `${route.journey}?lahir=${birth}${location.hash}`);
 
   const { past, next: upcoming } = birthdays(birth, today);
   const pre = past.filter((b) => b.date < ARCHIVE_START);
@@ -474,6 +495,8 @@ async function run(birth: string) {
   strip.hidden = false;
   results.hidden = false;
   measure();
+  // Deep link: #y<year> opens on that year at once; an unknown year stays on the first one.
+  if (/^#y\d{4}$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'start', behavior: 'instant' });
   spy();
 
   if (use3d) {
@@ -559,15 +582,13 @@ const menuItems = () => [...shareMenu.querySelectorAll<HTMLElement>('[role="menu
 let shareTimer = 0;
 let shareFromMenu = false;
 
-function showShareLabel(text: string, sr = text) {
+// Success clears after 4 s; a failure stays until the next input so its recovery step can be read.
+function showShareStatus(text: string, sticky = false) {
   clearTimeout(shareTimer);
-  share.textContent = text;
-  shareStatus.textContent = sr;
-  shareTimer = window.setTimeout(() => {
-    share.textContent = trj.share;
-    shareStatus.textContent = '';
-  }, 2000);
+  shareStatus.textContent = text;
+  if (!sticky) shareTimer = window.setTimeout(() => { shareStatus.textContent = ''; }, 4000);
 }
+for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { shareStatus.textContent = ''; });
 
 function toggleShareMenu(open: boolean, focusTrigger = false) {
   shareMenu.hidden = !open;
@@ -584,12 +605,12 @@ function toggleShareMenu(open: boolean, focusTrigger = false) {
   }
 }
 
-async function copyShareLink(sr = trj.shareCopied) {
+async function copyShareLink(success = trj.shareCopied) {
   try {
     await navigator.clipboard.writeText(location.href);
-    showShareLabel(trj.shareCopied, sr);
+    showShareStatus(success);
   } catch {
-    showShareLabel(trj.shareFailed, trj.shareFailedHint);
+    showShareStatus(trj.shareFailed, true);
   }
 }
 
@@ -622,21 +643,21 @@ shareCopy.addEventListener('click', async () => {
   toggleShareMenu(false, true);
   await copyShareLink();
 });
-shareIg.addEventListener('click', () => {
+shareIg.addEventListener('click', async () => {
   toggleShareMenu(false, true);
   const url = location.href;
   if (navigator.share) {
     navigator.share({ title: SHARE_TITLE, text: SHARE_TEXT, url })
-      .then(() => { shareStatus.textContent = trj.shared; })
+      .then(() => showShareStatus(trj.shared))
       .catch((err: unknown) => {
         const aborted = typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError';
         if (!aborted) void copyShareLink(trj.shareIgCopied);
       });
     return;
   }
-  // Instagram has no web share endpoint: copy the link and open Instagram to paste there.
+  // Instagram has no web share endpoint: copy first, since the new tab takes focus and the clipboard write would fail.
+  await copyShareLink(trj.shareIgCopied);
   window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
-  void copyShareLink(trj.shareIgCopied);
 });
 
 // Mobile header: burger collapses the controls into a menu under the summary.
@@ -688,7 +709,12 @@ function pageTargets(): number[] {
   const list = [0];
   for (const li of rail.querySelectorAll<HTMLElement>('.entry')) {
     if (li.getClientRects().length === 0) continue; // the pre-archive note is hidden on narrow screens
-    list.push(Math.round(li.getBoundingClientRect().top + scrollY - pad));
+    const top = Math.round(li.getBoundingClientRect().top + scrollY - pad);
+    list.push(top);
+    // A ticket taller than the viewport also stops with its bottom in view, so it is read in full before the next year.
+    const card = li.querySelector<HTMLElement>('.ticket') ?? li;
+    const bottom = Math.ceil(card.getBoundingClientRect().bottom + scrollY - innerHeight);
+    if (bottom > top + 24) list.push(bottom); // less than that only hides the ticket's own padding
   }
   const foot = document.querySelector<HTMLElement>('.foot');
   if (foot) list.push(Math.round(foot.getBoundingClientRect().top + scrollY));
@@ -771,21 +797,24 @@ addEventListener('touchmove', (e) => {
 addEventListener('touchend', () => { touchStart = null; }, { passive: true });
 addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
 
-document.querySelectorAll<HTMLAnchorElement>('[data-lang-link]').forEach((link) => {
-  const target = link.dataset.langLink;
-  if (target === 'id' || target === 'en') link.href = routes[target].journey + location.search;
-});
+const langLinks = document.querySelectorAll<HTMLAnchorElement>('[data-lang-link]');
+// The other language keeps the birth date and the year the reader is on.
+function syncLangLinks() {
+  const hash = current ? `#y${current.dataset.year}` : '';
+  langLinks.forEach((link) => {
+    const target = link.dataset.langLink;
+    if (target === 'id' || target === 'en') link.href = routes[target].journey + location.search + hash;
+  });
+}
+syncLangLinks();
 
 const preset = new URLSearchParams(location.search).get('lahir');
-if (!preset || !/^\d{4}-\d{2}-\d{2}$/.test(preset) || preset < '1900-01-01' || preset > today) {
-  location.replace(route.home);
+const validDate = (s: string) => {
+  const d = new Date(`${s}T00:00:00Z`);
+  return !isNaN(d.getTime()) && d.toISOString().startsWith(s); // rejects 2001-02-31, which Date would roll over
+};
+if (!preset || !/^\d{4}-\d{2}-\d{2}$/.test(preset) || !validDate(preset) || preset < '1900-01-01' || preset > today) {
+  location.replace(`${route.home}?galat=tautan`);
 } else {
   void run(preset);
 }
-
-const changeDate = $<HTMLAnchorElement>('change-date');
-changeDate?.addEventListener('click', (e) => {
-  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
-  warpJump(() => location.assign(route.home));
-});
