@@ -1,8 +1,9 @@
 // Landing demo gallery: arrow buttons + page dots for the horizontal APOD rail.
 import { currentLang, strings } from '../i18n';
 
-const rail = document.getElementById('demo-rail');
-if (rail) {
+export function startDemo(signal: AbortSignal) {
+  const rail = document.getElementById('demo-rail');
+  if (!rail) return;
   const items = Array.from(rail.children) as HTMLElement[];
   const prev = document.getElementById('demo-prev') as HTMLButtonElement;
   const next = document.getElementById('demo-next') as HTMLButtonElement;
@@ -49,6 +50,6 @@ if (rail) {
   prev.addEventListener('click', () => scrollToPage(Math.max(0, Math.round(rail.scrollLeft / step()) - 1)));
   next.addEventListener('click', () => scrollToPage(Math.round(rail.scrollLeft / step()) + 1));
   rail.addEventListener('scroll', queueUpdate, { passive: true });
-  addEventListener('resize', queueUpdate);
+  addEventListener('resize', queueUpdate, { signal });
   update();
 }

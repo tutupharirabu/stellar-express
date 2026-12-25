@@ -93,5 +93,7 @@ const home = routes[lang].home;
 </dialog>
 
 <script>
-  import '../scripts/app';
+  import { boot } from '../scripts/nav';
+  import * as page from '../scripts/app';
+  boot(page);
 </script>

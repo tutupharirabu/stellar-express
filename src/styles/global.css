@@ -77,12 +77,12 @@ a { color: var(--accent); text-decoration-thickness: .09em; text-underline-offse
 .warp { position: fixed; inset: 0; z-index: 9; inline-size: 100%; block-size: 100%; display: block; pointer-events: none; opacity: 0; background: #03040d; transition: opacity 220ms ease-out; }
 .warp.on { opacity: 1; }
 .warp.behind { z-index: 0; } /* a reload: under the tickets, over the empty sky */
-.warp.cover { transition: opacity 1100ms cubic-bezier(.45, 0, .55, 1); } /* after a jump: over the page until it has loaded, then a slow dissolve */
-.warp.cover.on { pointer-events: auto; touch-action: none; }
+.warp.cover { transition: opacity 1100ms cubic-bezier(.45, 0, .55, 1); } /* the end of a jump: a slow dissolve into the new page */
+.warp.on:not(.behind) { pointer-events: auto; touch-action: none; }
+main:focus { outline: none; } /* nav.ts starts the keyboard here after a jump */
 /* the scene comes out of the warp first, then the text and controls */
 :is(.strip, .results-head-wrap, .rail, .hero, .demo-band) { transition: opacity 600ms ease 500ms; }
 .arriving :is(.strip, .results-head-wrap, .rail, .hero, .demo-band) { opacity: 0; transition: none; }
-.arriving::before { content: ""; position: fixed; inset: 0; z-index: 8; background: #03040d; } /* until the stars are drawn */
 .hero-sky video { transition: scale 1800ms cubic-bezier(.2, .6, .2, 1); }
 .arriving .hero-sky video { scale: 1.14; transition: none; } /* the way home pulls back, like its stars */
 /* pages crossfade into each other; browsers without support simply switch */

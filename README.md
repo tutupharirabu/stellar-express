@@ -92,7 +92,9 @@ src/
 │   ├── demo.ts                 galeri contoh: panah dan titik halaman
 │   ├── app.ts                  logika perjalanan, berbagi, dialog, status
 │   ├── motion.ts               kontrol jeda/lanjutkan gerak
-│   ├── warp.ts                 transisi warp antar halaman
+│   ├── nav.ts                  pindah beranda ⇄ perjalanan tanpa muat ulang, Back/Forward
+│   ├── home-menu.ts            menu kontak dan burger beranda
+│   ├── warp.ts                 kanvas bintang untuk transisi warp
 │   ├── train3d.ts              adegan kereta 3D (Three.js)
 │   └── train3d/                lokomotif, gerbong, rel, langit, benda langit,
 │                               material, geometri, shader noise
@@ -113,7 +115,7 @@ public/
 - **Tipografi** — Familjen Grotesk untuk seluruh teks situs lewat Astro Fonts API; font diunduh saat build dan di-host sendiri, tanpa request ke Google saat situs dibuka.
 - **Aksesibilitas & gerak** — skip link, landmark, label ARIA, dialog native, fokus yang dikembalikan, live region, dan tombol jeda di halaman utama yang menghentikan video latar serta animasi twinkle. `prefers-reduced-motion: reduce` menghormati preferensi pengguna sejak awal; di halaman perjalanan preferensi ini mengganti kereta 3D dengan daftar kartu foto.
 - **Grain & latar** — grain memakai tekstur `public/brand/grain.webp` dan dapat diatur lewat token CSS `--grain-opacity` dan `--grain-size` di `src/styles/global.css`.
-- **Transisi halaman** — warp canvas di `src/scripts/warp.ts` tetap berjalan selama halaman tujuan dimuat, lalu browser melakukan crossfade antar halaman lewat `@view-transition`. Di halaman perjalanan, warp dari beranda terus menutupi layar sampai kereta 3D dan semua fotonya selesai dimuat (paling lama `PHOTOS_MS` di `src/scripts/app.ts`), lalu melambat dan memudar. Muat ulang dan tautan langsung hanya menampilkan bintang pelan di belakang kartu. "Ganti tanggal" memutar warp yang sama dengan arah terbalik sampai gambar hero siap; script inline di `Landing.astro` menutup beranda sebelum tampil pertama kali. Listener `pageshow` membersihkan canvas saat halaman dipulihkan dari back/forward cache.
+- **Transisi halaman** — `src/scripts/nav.ts` memindahkan beranda ⇄ perjalanan tanpa memuat dokumen baru: HTML tujuan diambil, isi `<body>` ditukar di balik warp, lalu alamatnya diganti lewat History API. Karena itu satu kanvas di `src/scripts/warp.ts` berjalan dari awal sampai akhir. Tiap halaman punya `enter()` dan `leave()` (`landing.ts`, `app.ts`); warp memudar saat `enter()` selesai: di perjalanan setelah kereta 3D dan fotonya siap (paling lama `PHOTOS_MS`), di beranda setelah gambar hero siap. Elemen perjalanan dan kereta 3D disimpan untuk kunjungan berikutnya. Back/Forward memakai jalur yang sama tanpa warp. Kalau pengambilan gagal atau gerak dikurangi, halaman dimuat seperti biasa.
 - **Ganti bahasa di perjalanan** — `src/scripts/app.ts` mengambil halaman bahasa lain lalu menukar teksnya di tempat, jadi kereta dan posisi gulir tidak dimuat ulang. Struktur `Journey.astro` harus sama di kedua bahasa; kalau pengambilan gagal, halaman dimuat seperti biasa.
 
 ## Status & deploy

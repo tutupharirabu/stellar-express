@@ -5,7 +5,8 @@ import {
 } from '../lib/apod';
 import type { SkyTrain, WindowInfo } from './train3d';
 import { currentLang, routes, strings, type Lang } from '../i18n';
-import { warpArrive, warpJump } from './warp';
+import { loadPage, replaceUrl, setHead, travel } from './nav';
+import { driftStart } from './warp';
 
 let lang = currentLang();
 let trj = strings[lang].journey;
@@ -70,12 +71,12 @@ function hasWebGL() {
 }
 let use3d = !reduced() && hasWebGL();
 let train: SkyTrain | null = null;
-let trainLoading = false;
+let trainLoading: Promise<void> | null = null;
 let trainReady = false;
 let resultsVisible = false;
 let resultsObserver: IntersectionObserver | null = null;
-
-if (!use3d) document.documentElement.classList.add('no-3d');
+let menuObserver: ResizeObserver | null = null;
+let ctl: AbortController | null = null;
 
 // ---------- year strip ----------
 // Year a glide is heading for (index into the linked years), -1 when nothing glides.
@@ -138,11 +139,6 @@ next.addEventListener('click', () => goTo(yearPos() + 1));
 years.addEventListener('click', (e) => goTo(linkedYears().indexOf((e.target as Element).closest('a')!)));
 scroller.addEventListener('scroll', edges, { passive: true });
 let resizeQueued = false;
-addEventListener('resize', () => {
-  if (resizeQueued) return;
-  resizeQueued = true;
-  requestAnimationFrame(() => { resizeQueued = false; measure(); train?.resize(); });
-});
 
 // Scroll-spy: the active year is the entry whose ticket is most visible.
 let current: HTMLElement | null = null;
@@ -179,12 +175,6 @@ function spy() {
   syncLangLinks();
   edges();
 }
-addEventListener('scroll', () => {
-  if (!spyQueued) { spyQueued = true; requestAnimationFrame(spy); }
-  clearTimeout(glideIdle);
-  glideIdle = window.setTimeout(release, 120); // a running glide sends scroll events; silence ends it
-}, { passive: true });
-
 function syncTrain(immediate = false) {
   if (!train || !ctx) return;
   const year = stepIdx >= 0 ? linkedYears()[stepIdx]?.hash.slice(2) : current?.dataset.year;
@@ -426,7 +416,7 @@ async function applyTrainWindows(photosMs = 0) {
 }
 
 function updateTrainVisibility() {
-  const on = !!train && resultsVisible && !results.hidden && document.visibilityState === 'visible';
+  const on = !!ctl && !!train && resultsVisible && !results.hidden && document.visibilityState === 'visible';
   canvas.classList.toggle('on', on && trainReady);
   train?.setVisible(on);
 }
@@ -438,15 +428,16 @@ function ensureObserver() {
     updateTrainVisibility();
   }, { threshold: 0.01 });
   resultsObserver.observe(results);
-  document.addEventListener('visibilitychange', updateTrainVisibility);
 }
 
 function fallbackToFlat() {
   use3d = false;
+  trainReady = false;
   train?.dispose();
   train = null;
   resultsObserver?.disconnect();
   resultsObserver = null;
+  if (!ctl) return;
   canvas.classList.remove('on');
   canvas.hidden = true;
   document.documentElement.classList.remove('has-3d');
@@ -454,48 +445,49 @@ function fallbackToFlat() {
   if (ctx) for (const year of ctx.states.keys()) renderEntry(year);
 }
 
-async function ensureTrain() {
-  if (train || trainLoading || !use3d) return;
-  trainLoading = true;
-  // Coming from the landing page, its warp keeps going until the train and its photos have loaded.
-  // A reload or a direct link gets a calm drift behind the tickets instead.
-  const [nav] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
-  const jumped = nav?.type === 'navigate' && document.referrer.split('?')[0] === location.origin + route.home;
-  const endStars = warpArrive(jumped);
-  document.documentElement.classList.toggle('arriving', jumped);
+async function loadTrain() {
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     fallbackToFlat();
   }, { once: true });
+  // Three.js is heavy and the scene only exists after a date is entered, so
+  // its module is code-split instead of shipped with the first paint.
+  const mod = await import('./train3d');
+  const t = await mod.createSkyTrain(canvas);
+  if (use3d) train = t;
+  else t?.dispose(); // the context was lost while building
+}
+
+// The scene is built once; later visits only give it new windows. A visit can end during any wait.
+async function showTrain(jumped: boolean) {
+  const visit = ctl;
+  // A reload or a direct link has no warp over it: calm stars behind the tickets until the train is there.
+  const endStars = jumped || train ? null : driftStart();
   try {
-    // Three.js is heavy and the scene only exists after a date is entered, so
-    // its module is code-split instead of shipped with the first paint.
-    const mod = await import('./train3d');
-    const t = await mod.createSkyTrain(canvas);
-    if (!t) throw new Error('webgl unavailable');
-    if (!use3d) { t.dispose(); return; } // the context was lost while building
-    train = t;
+    if (train) train.resize(); // the window may have changed since the last visit
+    else await (trainLoading ??= loadTrain());
+    if (visit !== ctl) return;
+    if (!train) throw new Error('webgl unavailable');
     canvas.hidden = false;
     document.documentElement.classList.add('has-3d');
     ensureObserver();
     trainReady = jumped; // the warp hides the canvas, so its own fade can already be over
     await applyTrainWindows(jumped ? PHOTOS_MS : 0);
+    if (visit !== ctl) return;
     trainReady = true;
     updateTrainVisibility();
   } catch {
-    fallbackToFlat();
+    if (visit === ctl) fallbackToFlat();
   } finally {
-    trainLoading = false;
-    endStars();
-    document.documentElement.classList.remove('arriving');
+    endStars?.();
   }
 }
 
 // ---------- a run ----------
-async function run(birth: string) {
+async function run(birth: string, jumped: boolean) {
   const myId = ++runCounter;
   current = null;
-  history.replaceState(null, '', `${route.journey}?lahir=${birth}${location.hash}`);
+  replaceUrl(`${route.journey}?lahir=${birth}${location.hash}`);
 
   const { past, next: upcoming } = birthdays(birth, today);
   const pre = past.filter((b) => b.date < ARCHIVE_START);
@@ -513,6 +505,10 @@ async function run(birth: string) {
     retry: (b) => { void load(b).then(report); },
   };
   ctx = runCtx;
+  if (use3d && train) {
+    document.documentElement.classList.add('has-3d');
+    canvas.hidden = false;
+  }
 
   // Build the journey rail.
   const items: HTMLElement[] = [];
@@ -551,15 +547,10 @@ async function run(birth: string) {
   if (/^#y\d{4}$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'start', behavior: 'instant' });
   spy();
 
-  if (use3d) {
-    if (train) applyTrainWindows();
-    else void ensureTrain();
-  }
-
+  const ready = use3d ? showTrain(jumped) : Promise.resolve();
   if (!post.length) {
     report();
-    if (train) train.setWindows([]);
-    return;
+    return ready;
   }
 
   // Load photos: newest first, then outward from the oldest (the first window).
@@ -617,8 +608,8 @@ async function run(birth: string) {
   }
   const queue = ordered;
   const worker = async () => { while (queue.length && ctx === runCtx) await load(queue.shift()!); };
-  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-  report();
+  void Promise.all(Array.from({ length: CONCURRENCY }, worker)).then(report);
+  return ready;
 }
 
 // ---------- wiring ----------
@@ -638,7 +629,6 @@ function showShareStatus(text: string, sticky = false) {
   shareStatus.textContent = text;
   if (!sticky) shareTimer = window.setTimeout(() => { shareStatus.textContent = ''; }, 4000);
 }
-for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { shareStatus.textContent = ''; });
 
 function toggleShareMenu(open: boolean, focusTrigger = false) {
   shareMenu.hidden = !open;
@@ -656,11 +646,12 @@ function toggleShareMenu(open: boolean, focusTrigger = false) {
 }
 
 async function copyShareLink(success = trj.shareCopied) {
+  const ac = ctl;
   try {
     await navigator.clipboard.writeText(location.href);
-    showShareStatus(success);
+    if (ctl === ac) showShareStatus(success);
   } catch {
-    showShareStatus(trj.shareFailed, true);
+    if (ctl === ac) showShareStatus(trj.shareFailed, true);
   }
 }
 
@@ -668,11 +659,6 @@ share.addEventListener('click', () => toggleShareMenu(shareMenu.hidden));
 share.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !shareMenu.hidden) { e.preventDefault(); e.stopPropagation(); toggleShareMenu(false); } // the burger menu stays
   if (e.key === 'ArrowDown' && shareMenu.hidden) { e.preventDefault(); toggleShareMenu(true); }
-});
-document.addEventListener('pointerdown', (e) => {
-  if (shareMenu.hidden) return;
-  const target = e.target as Node;
-  if (!shareMenu.contains(target) && !share.contains(target)) toggleShareMenu(false);
 });
 shareMenu.addEventListener('keydown', (e) => {
   const items = menuItems();
@@ -695,19 +681,20 @@ shareCopy.addEventListener('click', async () => {
 });
 shareIg.addEventListener('click', async () => {
   toggleShareMenu(false, true);
+  const ac = ctl;
   const url = location.href;
   if (navigator.share) {
     navigator.share({ title: shareTitle(), text: shareText(), url })
-      .then(() => showShareStatus(trj.shared))
+      .then(() => { if (ctl === ac) showShareStatus(trj.shared); })
       .catch((err: unknown) => {
         const aborted = typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError';
-        if (!aborted) void copyShareLink(trj.shareIgCopied);
+        if (!aborted && ctl === ac) void copyShareLink(trj.shareIgCopied);
       });
     return;
   }
   // Instagram has no web share endpoint: copy first, since the new tab takes focus and the clipboard write would fail.
   await copyShareLink(trj.shareIgCopied);
-  window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
+  if (ctl === ac) window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
 });
 
 // Mobile header: burger collapses the controls into a menu under the summary.
@@ -727,18 +714,11 @@ journeyMenuBtn?.addEventListener('click', () => {
 resultsHead?.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && resultsHead.classList.contains('menu-open')) { e.preventDefault(); setHeadMenu(false, true); }
 });
-document.addEventListener('pointerdown', (e) => {
-  if (!resultsHead?.classList.contains('menu-open')) return;
-  const target = e.target as Node;
-  if (!resultsHead.contains(target) && !shareMenu.contains(target)) setHeadMenu(false);
-});
 headActions?.addEventListener('click', (e) => {
   const link = (e.target as HTMLElement).closest('a');
   // The language switch happens in place, so the menu stays open for it.
   if (resultsHead?.classList.contains('menu-open') && link && !link.hasAttribute('data-lang-link')) setHeadMenu(false);
 });
-// The controls wrap on narrow phones: the clip-path reads the real row height.
-if (headActions) new ResizeObserver(syncMenuHeight).observe(headActions);
 
 // Back to top (mobile/tablet): shows once the reader has scrolled into the journey.
 const toTop = $<HTMLButtonElement>('to-top');
@@ -747,9 +727,6 @@ function syncToTop() {
   toTopQueued = false;
   toTop.classList.toggle('show', scrollY > innerHeight * 0.6);
 }
-addEventListener('scroll', () => {
-  if (!toTopQueued) { toTopQueued = true; requestAnimationFrame(syncToTop); }
-}, { passive: true });
 syncToTop();
 toTop.addEventListener('click', () => {
   aim(0);
@@ -798,7 +775,7 @@ let pageLock = 0;
 // notch (or line/page units). Only the latter should be paged by script, so
 // trackpad scrolling keeps its native momentum and never gets swallowed.
 const WHEEL_NOTCH = 50;
-addEventListener('wheel', (e) => {
+function onWheel(e: WheelEvent) {
   if (!finePointer.matches || !use3d || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
   if (e.deltaMode === 0 && Math.abs(e.deltaY) < WHEEL_NOTCH) { release(); return; }
   if (dlg.open) return;
@@ -812,7 +789,7 @@ addEventListener('wheel', (e) => {
   if (performance.now() < pageLock) return; // a touch glide is still running
   aim(yearAt(to));
   scrollTo({ top: to, behavior: reduced() ? 'auto' : 'smooth' });
-}, { passive: false });
+}
 
 // Touch: a short vertical swipe glides to the previous/next year right away.
 // Intercepting touchmove (instead of waiting for touchend) keeps the browser's
@@ -826,7 +803,7 @@ const footerStart = () => {
   return foot ? foot.getBoundingClientRect().top + scrollY : null;
 };
 
-addEventListener('touchstart', (e) => {
+function onTouchStart(e: TouchEvent) {
   release();
   touchHandled = false;
   touchCancelled = false;
@@ -838,9 +815,9 @@ addEventListener('touchstart', (e) => {
   if (footTop != null && scrollY > footTop + 2) return; // footer reads freely
   if (performance.now() < pageLock) return;
   touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-}, { passive: true });
+}
 
-addEventListener('touchmove', (e) => {
+function onTouchMove(e: TouchEvent) {
   if (!touchStart || touchCancelled || e.touches.length !== 1) return;
   if (touchHandled) {
     if (e.cancelable) e.preventDefault();
@@ -860,10 +837,51 @@ addEventListener('touchmove', (e) => {
   pageLock = performance.now() + 700;
   aim(yearAt(to));
   scrollTo({ top: to, behavior: reduced() ? 'auto' : 'smooth' });
-}, { passive: false });
+}
+const onTouchEnd = () => { touchStart = null; };
 
-addEventListener('touchend', () => { touchStart = null; }, { passive: true });
-addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
+function listen(signal: AbortSignal) {
+  addEventListener('resize', () => {
+    if (resizeQueued) return;
+    resizeQueued = true;
+    requestAnimationFrame(() => {
+      if (signal.aborted) return;
+      resizeQueued = false;
+      measure();
+      train?.resize();
+    });
+  }, { signal });
+  addEventListener('scroll', () => {
+    if (!spyQueued) { spyQueued = true; requestAnimationFrame(() => { if (!signal.aborted) spy(); }); }
+    clearTimeout(glideIdle);
+    glideIdle = window.setTimeout(release, 120); // a running glide sends scroll events; silence ends it
+  }, { passive: true, signal });
+  addEventListener('scroll', () => {
+    if (!toTopQueued) { toTopQueued = true; requestAnimationFrame(() => { if (!signal.aborted) syncToTop(); }); }
+  }, { passive: true, signal });
+  addEventListener('wheel', onWheel, { passive: false, signal });
+  addEventListener('touchstart', onTouchStart, { passive: true, signal });
+  addEventListener('touchmove', onTouchMove, { passive: false, signal });
+  addEventListener('touchend', onTouchEnd, { passive: true, signal });
+  addEventListener('touchcancel', onTouchEnd, { passive: true, signal });
+  document.addEventListener('pointerdown', (e) => {
+    if (shareMenu.hidden) return;
+    const target = e.target as Node;
+    if (!shareMenu.contains(target) && !share.contains(target)) toggleShareMenu(false);
+  }, { signal });
+  document.addEventListener('pointerdown', (e) => {
+    if (!resultsHead?.classList.contains('menu-open')) return;
+    const target = e.target as Node;
+    if (!resultsHead.contains(target) && !shareMenu.contains(target)) setHeadMenu(false);
+  }, { signal });
+  for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { shareStatus.textContent = ''; }, { signal });
+  document.addEventListener('visibilitychange', updateTrainVisibility, { signal });
+  // The controls wrap on narrow phones: the clip-path reads the real row height.
+  if (headActions) {
+    menuObserver = new ResizeObserver(syncMenuHeight);
+    menuObserver.observe(headActions);
+  }
+}
 
 const langLinks = document.querySelectorAll<HTMLAnchorElement>('[data-lang-link]');
 // The other language keeps the birth date and the year the reader is on.
@@ -878,19 +896,6 @@ function syncLangLinks() {
 syncLangLinks();
 
 // ---------- language: swap the text in place, so the train, the tickets and the scroll position stay ----------
-const pages = new Map<Lang, Promise<Document>>();
-function loadPage(to: Lang) {
-  let page = pages.get(to);
-  if (!page) {
-    page = fetch(routes[to].journey).then(async (r) => {
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return new DOMParser().parseFromString(await r.text(), 'text/html');
-    });
-    page.catch(() => pages.delete(to));
-    pages.set(to, page);
-  }
-  return page;
-}
 // Both pages come from one template: walk them side by side and take over text and labels.
 function translate(el: Element, from: Element) {
   for (const name of ['aria-label', 'title', 'alt', 'href']) {
@@ -907,7 +912,30 @@ function translate(el: Element, from: Element) {
 
 let wanted = lang;
 let pillTimer = 0;
+function applyLang(to: Lang, page: Document) {
+  wanted = to;
+  langLinks.forEach((l) => { if (l.dataset.langLink === to) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current'); });
+  setLang(to);
+  setHead(page);
+  for (const part of ['.skip-link', '#strip', 'h1', '.results-head-wrap', '#to-top', '.foot', '#dlg']) {
+    const el = document.querySelector(part), from = page.querySelector(part);
+    if (el && from) translate(el, from);
+  }
+  if (ctx) {
+    for (const [year, st] of ctx.states) {
+      document.querySelector(`#y${year} .when`)?.replaceWith(when(st.b));
+      renderEntry(year);
+    }
+    if (ctx.pre.length) rail.querySelector('.entry.pre')?.replaceWith(preEntry(ctx.pre));
+    writeSummary(ctx.post);
+    if (status.textContent) ctx.report();
+  }
+  replaceUrl(`${route.journey}${location.search}${location.hash}`);
+  syncLangLinks();
+  measure();
+}
 async function switchLang(to: Lang, href: string) {
+  const ac = ctl;
   wanted = to;
   // The pill answers the tap at once; the text follows when the other page is in.
   const root = document.documentElement;
@@ -918,31 +946,11 @@ async function switchLang(to: Lang, href: string) {
   clearTimeout(pillTimer);
   pillTimer = window.setTimeout(() => root.classList.remove('lang-changed', 'lang-live'), 300);
   try {
-    const page = await loadPage(to);
-    if (wanted !== to) return; // a later tap chose the other language
-    setLang(to);
-    root.lang = to;
-    document.title = page.title;
-    const description = 'meta[name="description"]';
-    document.querySelector(description)?.setAttribute('content', page.querySelector(description)?.getAttribute('content') ?? '');
-    for (const part of ['.skip-link', '#strip', 'h1', '.results-head-wrap', '#to-top', '.foot', '#dlg']) {
-      const el = document.querySelector(part), from = page.querySelector(part);
-      if (el && from) translate(el, from);
-    }
-    if (ctx) {
-      for (const [year, st] of ctx.states) {
-        document.querySelector(`#y${year} .when`)?.replaceWith(when(st.b));
-        renderEntry(year);
-      }
-      if (ctx.pre.length) rail.querySelector('.entry.pre')?.replaceWith(preEntry(ctx.pre));
-      writeSummary(ctx.post);
-      if (status.textContent) ctx.report();
-    }
-    history.replaceState(null, '', `${route.journey}${location.search}${location.hash}`);
-    syncLangLinks();
-    measure();
+    const page = await loadPage(routes[to].journey);
+    if (ctl !== ac || wanted !== to) return; // the visit ended or a later tap chose the other language
+    applyLang(to, page);
   } catch {
-    if (wanted === to) location.assign(href); // offline or a changed page: load it the normal way
+    if (ctl === ac && wanted === to) location.assign(href); // offline or a changed page: load it the normal way
   }
 }
 langLinks.forEach((link) => link.addEventListener('click', (e) => {
@@ -950,21 +958,96 @@ langLinks.forEach((link) => link.addEventListener('click', (e) => {
   e.preventDefault();
   const to = link.dataset.langLink;
   if ((to === 'id' || to === 'en') && to !== wanted) void switchLang(to, link.href);
-}, { capture: true })); // before the handler in HeaderControls that prepares a page load
+}));
 
-const preset = new URLSearchParams(location.search).get('lahir');
 const validDate = (s: string) => {
   const d = new Date(`${s}T00:00:00Z`);
   return !isNaN(d.getTime()) && d.toISOString().startsWith(s); // rejects 2001-02-31, which Date would roll over
 };
-if (!preset || !/^\d{4}-\d{2}-\d{2}$/.test(preset) || !validDate(preset) || preset < '1900-01-01' || preset > today) {
-  location.replace(`${route.home}?galat=tautan`);
-} else {
-  void run(preset);
+
+export async function enter(jumped: boolean): Promise<void> {
+  const ac = new AbortController();
+  ctl = ac;
+  const root = document.documentElement;
+  if (!use3d) root.classList.add('no-3d');
+  syncLangLinks();
+  syncToTop();
+  listen(ac.signal);
+  const to = currentLang();
+  if (to !== lang) {
+    wanted = to;
+    try {
+      const page = await loadPage(routes[to].journey);
+      if (ctl !== ac || wanted !== to) return;
+      applyLang(to, page);
+    } catch {
+      if (ctl === ac && wanted === to) location.assign(routes[to].journey + location.search + location.hash);
+      return;
+    }
+  }
+  const preset = new URLSearchParams(location.search).get('lahir');
+  if (!preset || !/^\d{4}-\d{2}-\d{2}$/.test(preset) || !validDate(preset) || preset < '1900-01-01' || preset > today) {
+    if (ctl === ac) location.replace(`${route.home}?galat=tautan`);
+    return;
+  }
+  await run(preset, jumped);
+}
+
+export function leave(): void {
+  ctl?.abort();
+  ctl = null;
+  resultsObserver?.disconnect();
+  resultsObserver = null;
+  menuObserver?.disconnect();
+  menuObserver = null;
+  resultsVisible = false;
+  trainReady = false;
+  runCounter++;
+  ctx = null;
+  current = null;
+  stepIdx = -1;
+  pageLock = 0;
+  touchStart = null;
+  touchHandled = false;
+  touchCancelled = false;
+  resizeQueued = false;
+  spyQueued = false;
+  toTopQueued = false;
+  clearTimeout(glideIdle);
+  glideIdle = 0;
+  clearTimeout(pillTimer);
+  pillTimer = 0;
+  clearTimeout(shareTimer);
+  shareTimer = 0;
+  clearTimeout(closing);
+  closing = 0;
+  const root = document.documentElement;
+  root.classList.remove('has-3d', 'no-3d', 'lang-changed', 'lang-live');
+  root.style.removeProperty('--strip-h');
+  train?.setVisible(false);
+  void train?.setWindows([]); // frees the photos
+  rail.replaceChildren();
+  years.replaceChildren();
+  strip.hidden = true;
+  results.hidden = true;
+  canvas.classList.remove('on');
+  canvas.hidden = true;
+  setHeadMenu(false);
+  toggleShareMenu(false);
+  shareStatus.textContent = '';
+  status.textContent = '';
+  scroller.scrollLeft = 0;
+  opener = null;
+  if (dlg.open) dlg.close();
+  dlg.classList.remove('in', 'pre');
+  dMedia.replaceChildren();
+  wanted = lang;
+  langLinks.forEach((l) => { if (l.dataset.langLink === lang) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current'); });
+  toTop.classList.remove('show');
 }
 
 $<HTMLAnchorElement>('change-date').addEventListener('click', (e) => {
   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // new tab or window
   e.preventDefault();
-  warpJump(() => location.assign(route.home), true);
+  void travel(route.home, true);
 });

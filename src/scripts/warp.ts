@@ -1,62 +1,60 @@
-// hyperdrift transition (after picking a date on the landing page)
+// Hyperdrift: the stars that carry the visitor between the landing page and the journey.
 let warpSeq = 0;
 let warpCanvas: HTMLCanvasElement | null = null;
+let covering = false;
 
-// Back/forward cache can restore the page while the warp loop is still drawing;
-// stop the loop and clear the canvas so the restored page is not covered.
-addEventListener('pageshow', (e) => {
-  if (!e.persisted) return;
-  warpSeq++; // a loop frozen in the back/forward cache must stop
-  if (warpCanvas) {
-    warpCanvas.classList.remove('on');
-    warpCanvas.hidden = true;
-  }
-});
-
-/**
- * Star-Wars-style jump: stream the stars, then run `land` (navigate) while they keep moving.
- * `reverse` plays the way back: the stars recede into the distance.
- */
-export function warpJump(land: () => void, reverse = false) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    land();
-    return;
-  }
-  stream('leave', reverse, land);
-}
+// A trip that fell back to a normal page load can leave this page in the back/forward cache with the warp still up.
+addEventListener('pageshow', (e) => { if (e.persisted && covering) location.reload(); });
 
 const FADE = 1100; // same as `.warp.cover` in global.css
-let slowFrom = 0; // when the arriving warp starts to brake; 0 while it is held
+let slowFrom = 0; // when the warp starts to brake; 0 while it is held
 
-// While the warp covers the page, nothing underneath may scroll. On window, because the page crossfade takes the events first.
+// While the warp covers the page, nothing underneath may scroll.
 const SCROLL = ['wheel', 'touchmove'];
 const block = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
 
 /**
- * Stars while the page gets ready. `jumped`: hold the warp that brought the visitor here at full speed, over the page.
- * Otherwise the stars only drift behind the tickets. `reverse` as in `warpJump`.
- * Returns the function that fades them out.
+ * Star-Wars-style jump over the page: the stars speed up and stream until `end`, which brakes and fades them.
+ * `covered` resolves when the page underneath can be replaced. `reverse`: the stars recede, for the way back.
  */
-export function warpArrive(jumped: boolean, reverse = false) {
+export function warpStart(reverse = false) {
   slowFrom = 0;
-  stream(jumped ? 'arrive' : 'drift', reverse);
+  covering = true;
+  const covered = new Promise<void>((resolve) => { stream(true, reverse, resolve); });
   const seq = warpSeq;
-  if (jumped) for (const type of SCROLL) addEventListener(type, block, { capture: true, passive: false });
-  return () => {
-    for (const type of SCROLL) removeEventListener(type, block, { capture: true });
-    if (seq !== warpSeq) return; // another jump took over the canvas
-    slowFrom = performance.now();
-    warpCanvas?.classList.remove('on');
-    setTimeout(() => {
-      if (seq !== warpSeq || !warpCanvas) return;
-      warpSeq++;
-      warpCanvas.hidden = true;
-    }, jumped ? FADE + 50 : 250); // after the CSS fade
+  for (const type of SCROLL) addEventListener(type, block, { capture: true, passive: false });
+  return {
+    covered,
+    end() {
+      if (seq !== warpSeq) return; // another jump took over the canvas
+      covering = false;
+      for (const type of SCROLL) removeEventListener(type, block, { capture: true });
+      slowFrom = performance.now();
+      warpCanvas?.classList.add('cover'); // the slow dissolve
+      hide(seq, FADE + 50);
+    },
   };
 }
 
-function stream(mode: 'leave' | 'arrive' | 'drift', reverse: boolean, land?: () => void) {
-  // A newer jump supersedes the one in flight.
+/** Calm stars behind the tickets while the train loads after a reload or a direct link. Returns the function that ends them. */
+export function driftStart() {
+  slowFrom = 0;
+  stream(false, false, () => {});
+  const seq = warpSeq;
+  return () => { if (seq === warpSeq) hide(seq, 250); };
+}
+
+function hide(seq: number, after: number) {
+  warpCanvas?.classList.remove('on');
+  setTimeout(() => { // after the CSS fade
+    if (seq !== warpSeq || !warpCanvas) return;
+    warpSeq++;
+    warpCanvas.hidden = true;
+  }, after);
+}
+
+function stream(jump: boolean, reverse: boolean, onCovered: () => void) {
+  // A newer stream supersedes the one in flight.
   const seq = ++warpSeq;
   let canvas = warpCanvas;
   if (!canvas) {
@@ -71,7 +69,7 @@ function stream(mode: 'leave' | 'arrive' | 'drift', reverse: boolean, land?: () 
   const h = Math.max(1, innerHeight);
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    land?.();
+    onCovered();
     return;
   }
   const el = canvas;
@@ -80,15 +78,10 @@ function stream(mode: 'leave' | 'arrive' | 'drift', reverse: boolean, land?: () 
   el.height = Math.round(h * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   el.hidden = false;
-  el.classList.toggle('behind', mode === 'drift');
-  el.classList.toggle('cover', mode === 'arrive');
-  el.classList.remove('on');
+  el.classList.toggle('behind', !jump);
+  el.classList.remove('on', 'cover');
   void el.offsetWidth; // restart the fade-in transition
-  // After a jump the stars are already on screen, so continue at full strength instead of fading in again.
-  el.style.transition = mode === 'arrive' ? 'none' : '';
   el.classList.add('on');
-  void el.offsetWidth;
-  el.style.transition = '';
 
   const count = Math.round(Math.max(140, Math.min(260, (w * h) / 5200)));
   const stars = Array.from({ length: count }, () => ({
@@ -101,10 +94,10 @@ function stream(mode: 'leave' | 'arrive' | 'drift', reverse: boolean, land?: () 
   const cy = h / 2;
   const f = Math.max(w, h) * 0.5;
   const RAMP = 700;
-  const LAND = 650;
+  const COVERED = 650;
   let start = 0;
   let last = 0;
-  let landed = false;
+  let covered = false;
 
   const frame = (now: number) => {
     if (seq !== warpSeq) return;
@@ -113,8 +106,7 @@ function stream(mode: 'leave' | 'arrive' | 'drift', reverse: boolean, land?: () 
     last = now;
     const ramp = Math.min(1, (now - start) / RAMP);
     const brake = slowFrom ? Math.min(1, Math.max(0, now - slowFrom) / FADE) : 0;
-    // Leaving speeds up, an arrival holds its speed until the page is ready.
-    const launch = mode === 'leave' ? ramp : mode === 'arrive' ? 1 - 0.7 * brake : 0.3;
+    const launch = jump ? ramp * (1 - 0.7 * brake) : 0.3;
     const speed = 0.3 + 17 * launch * launch;
     ctx.fillStyle = '#03040d';
     ctx.fillRect(0, 0, w, h);
@@ -158,9 +150,9 @@ function stream(mode: 'leave' | 'arrive' | 'drift', reverse: boolean, land?: () 
       ctx.lineTo(sx, sy);
       ctx.stroke();
     }
-    if (land && !landed && now - start >= LAND) {
-      landed = true;
-      land(); // keep drawing: the stars stream while the next page loads and crossfades in
+    if (!covered && now - start >= COVERED) {
+      covered = true;
+      onCovered();
     }
     requestAnimationFrame(frame);
   };

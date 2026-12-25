@@ -181,6 +181,7 @@ export async function createSkyTrain(canvas: HTMLCanvasElement): Promise<SkyTrai
   let time = 0;
   let inflight = 0;
   let onPhotos: (() => void) | null = null;
+  let buildSeq = 0; // a newer setWindows takes over from one still waiting
   let tokenSeq = 0;
   let introPending = false;
   let intro: { t: number; fromX: number } | null = null;
@@ -660,6 +661,7 @@ export async function createSkyTrain(canvas: HTMLCanvasElement): Promise<SkyTrai
 
   return {
     async setWindows(years: number[], photosMs = 0) {
+      const build = ++buildSeq;
       buildTrain(years);
       ready = false;
       stopLoop();
@@ -669,6 +671,7 @@ export async function createSkyTrain(canvas: HTMLCanvasElement): Promise<SkyTrai
       if (photosMs && !photosDone()) {
         await new Promise<void>((resolve) => { onPhotos = resolve; setTimeout(resolve, photosMs); });
       }
+      if (build !== buildSeq) return;
       ready = true;
       applyVisible();
       // The first frame is the heaviest one: let it pass before the caller reveals the scene.
