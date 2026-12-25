@@ -31,8 +31,8 @@ export interface WindowInfo {
 }
 
 export interface SkyTrain {
-  /** Resolves when the train can be drawn without a stall. */
-  setWindows(years: number[]): Promise<void>;
+  /** Resolves when the train can be drawn without a stall. `photosMs`: also wait this long at most for every photo. */
+  setWindows(years: number[], photosMs?: number): Promise<void>;
   setWindow(index: number, info: WindowInfo): void;
   focus(index: number, immediate?: boolean): void;
   resize(): void;
@@ -56,6 +56,9 @@ interface Win {
 // Coupling rod rest position: centred between the drive wheels, in front of them.
 const ROD_X = (LOCO_WHEELS[0] + LOCO_WHEELS[LOCO_WHEELS.length - 1]) / 2;
 const ROD_Z = -0.02;
+
+const PHOTO_LOADS = 8; // photos requested at the same time
+const INTRO_PULL = 0.7; // how much further back the opening shot starts
 
 // Building the scene takes a few hundred ms; pausing between the parts lets the page draw and respond.
 const pause = () => new Promise<void>((resolve) => { setTimeout(resolve); });
@@ -177,6 +180,7 @@ export async function createSkyTrain(canvas: HTMLCanvasElement): Promise<SkyTrai
   let lastT = 0;
   let time = 0;
   let inflight = 0;
+  let onPhotos: (() => void) | null = null;
   let tokenSeq = 0;
   let introPending = false;
   let intro: { t: number; fromX: number } | null = null;
@@ -452,9 +456,11 @@ export async function createSkyTrain(canvas: HTMLCanvasElement): Promise<SkyTrai
       if (win.tex) win.tex.dispose();
       win.tex = tex;
       win.material.map = tex;
+      renderer.initTexture(tex); // upload now, not in the middle of a camera move
       win.material.needsUpdate = true;
     } catch {
       // Keep the dark glass; the DOM card already reports any fetch failure.
+      if (win.token === token) win.src = ''; // or pump() would request it forever
     } finally {
       win.loading = false;
       inflight--;
@@ -462,13 +468,17 @@ export async function createSkyTrain(canvas: HTMLCanvasElement): Promise<SkyTrai
     }
   }
 
+  // Every window has its photo, or is known to have none.
+  const photosDone = () => windows.every((w) => w.status !== 'loading' && (w.status !== 'ok' || !w.src || !!w.tex));
+
   function pump() {
-    if (!visible || inflight >= 4) return;
+    if (onPhotos && photosDone()) { onPhotos(); onPhotos = null; }
+    if (!visible || inflight >= PHOTO_LOADS) return;
     const pending = windows
       .filter((w) => !w.loading && !w.tex && w.status === 'ok' && !!w.src)
       .sort((a, b) => Math.abs(a.index - active) - Math.abs(b.index - active));
     for (const w of pending) {
-      if (inflight >= 4) break;
+      if (inflight >= PHOTO_LOADS) break;
       void loadTexture(w);
     }
   }
@@ -486,15 +496,17 @@ export async function createSkyTrain(canvas: HTMLCanvasElement): Promise<SkyTrai
     gliding = false;
   }
 
-  // Opening shot: locomotive nose to the first window, 2.8 s.
+  // Opening shot, 3.2 s: still closing in at the end of the warp, along the carriages, then into the first window.
+  // The moves overlap, so the camera never stands still in between.
   function stepIntro(dt: number) {
     if (!intro) return;
     intro.t += dt;
-    const p = Math.min(1, intro.t / 2.8);
+    const p = Math.min(1, intro.t / 3.2);
     const oldX = cam.lookX;
     const oldZoom = cam.zoom;
-    cam.zoom = p < 0.66 ? 1 : 1 - easeInOutCubic((p - 0.66) / 0.34);
-    cam.lookX = intro.fromX + (lookTX - intro.fromX) * easeInOutCubic(clamp01((p - 0.2) / 0.58));
+    cam.zoom = 1 + INTRO_PULL * (1 - clamp01(p / 0.6)) ** 3 - easeInOutCubic(clamp01((p - 0.62) / 0.38));
+    const pan = clamp01((p - 0.06) / 0.78);
+    cam.lookX = intro.fromX + (lookTX - intro.fromX) * (0.5 - Math.cos(Math.PI * pan) / 2); // a sine: this ride is too long for a steeper curve
     cam.lookY = lookTY;
     // Keep the speed so an interrupting target continues without a stop.
     if (dt > 0) {
@@ -527,7 +539,7 @@ export async function createSkyTrain(canvas: HTMLCanvasElement): Promise<SkyTrai
       const locoLookX = LOCO_FRONT + 1.9 - shiftX;
       cam.lookX = locoLookX;
       cam.lookY = lookTY;
-      cam.zoom = 1;
+      cam.zoom = 1 + INTRO_PULL;
       vel.lookX = 0;
       vel.lookY = 0;
       vel.zoom = 0;
@@ -647,15 +659,20 @@ export async function createSkyTrain(canvas: HTMLCanvasElement): Promise<SkyTrai
   }
 
   return {
-    async setWindows(years: number[]) {
+    async setWindows(years: number[], photosMs = 0) {
       buildTrain(years);
       ready = false;
       stopLoop();
       applyVisible();
       // Drawing now would freeze the page until every shader has compiled; the driver does it in parallel.
       await renderer.compileAsync(scene, camera);
+      if (photosMs && !photosDone()) {
+        await new Promise<void>((resolve) => { onPhotos = resolve; setTimeout(resolve, photosMs); });
+      }
       ready = true;
       applyVisible();
+      // The first frame is the heaviest one: let it pass before the caller reveals the scene.
+      if (photosMs) await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
     },
     setWindow(index: number, info: WindowInfo) {
       const win = windows[index];

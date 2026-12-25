@@ -76,7 +76,12 @@ a { color: var(--accent); text-decoration-thickness: .09em; text-underline-offse
 /* hyperdrift transition canvas (Star-Wars-style jump after choosing a date) */
 .warp { position: fixed; inset: 0; z-index: 9; inline-size: 100%; block-size: 100%; display: block; pointer-events: none; opacity: 0; background: #03040d; transition: opacity 220ms ease-out; }
 .warp.on { opacity: 1; }
-.warp.behind { z-index: 0; } /* on arrival: under the tickets, over the empty sky */
+.warp.behind { z-index: 0; } /* a reload: under the tickets, over the empty sky */
+.warp.cover { transition: opacity 1100ms cubic-bezier(.45, 0, .55, 1); } /* after a jump: over the page until it has loaded, then a slow dissolve */
+.warp.cover.on { pointer-events: auto; touch-action: none; }
+/* the train comes out of the warp first, then the tickets and controls */
+:is(.strip, .results-head-wrap, .rail) { transition: opacity 600ms ease 500ms; }
+.arriving :is(.strip, .results-head-wrap, .rail) { opacity: 0; transition: none; }
 /* pages crossfade into each other; browsers without support simply switch */
 @view-transition { navigation: auto; }
 .hero-stack { position: relative; z-index: 1; isolation: isolate; overflow: clip; background: radial-gradient(60% 90% at 88% 0%, rgb(88 70 190 / .3), transparent 70%), radial-gradient(50% 80% at 0% 100%, rgb(30 80 170 / .24), transparent 70%), var(--bg); }

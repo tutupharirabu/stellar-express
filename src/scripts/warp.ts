@@ -25,21 +25,33 @@ export function warpJump(land: () => void, reverse = false) {
   stream(reverse ? 'home' : 'leave', land);
 }
 
+const FADE = 1100; // same as `.warp.cover` in global.css
+let slowFrom = 0; // when the arriving warp starts to brake; 0 while it is held
+
+// While the warp covers the page, nothing underneath may scroll. On window, because the page crossfade takes the events first.
+const SCROLL = ['wheel', 'touchmove'];
+const block = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+
 /**
- * Stars behind the page while it gets ready. `jumped`: carry on the warp that brought the visitor here.
+ * Stars while the page gets ready. `jumped`: hold the warp that brought the visitor here at full speed, over the page.
+ * Otherwise the stars only drift behind the tickets.
  * Returns the function that fades them out.
  */
 export function warpArrive(jumped: boolean) {
+  slowFrom = 0;
   stream(jumped ? 'arrive' : 'drift');
   const seq = warpSeq;
+  if (jumped) for (const type of SCROLL) addEventListener(type, block, { capture: true, passive: false });
   return () => {
+    for (const type of SCROLL) removeEventListener(type, block, { capture: true });
     if (seq !== warpSeq) return; // another jump took over the canvas
+    slowFrom = performance.now();
     warpCanvas?.classList.remove('on');
     setTimeout(() => {
       if (seq !== warpSeq || !warpCanvas) return;
       warpSeq++;
       warpCanvas.hidden = true;
-    }, 250); // after the 220 ms fade
+    }, jumped ? FADE + 50 : 250); // after the CSS fade
   };
 }
 
@@ -69,7 +81,8 @@ function stream(mode: 'leave' | 'home' | 'arrive' | 'drift', land?: () => void) 
   el.height = Math.round(h * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   el.hidden = false;
-  el.classList.toggle('behind', mode === 'arrive' || mode === 'drift');
+  el.classList.toggle('behind', mode === 'drift');
+  el.classList.toggle('cover', mode === 'arrive');
   el.classList.remove('on');
   void el.offsetWidth; // restart the fade-in transition
   // After a jump the stars are already on screen, so continue at full strength instead of fading in again.
@@ -100,8 +113,9 @@ function stream(mode: 'leave' | 'home' | 'arrive' | 'drift', land?: () => void) 
     const dt = Math.min(0.02, (now - last) / 1000); // a longer step throws most stars out of view at full speed
     last = now;
     const ramp = Math.min(1, (now - start) / RAMP);
-    // Leaving speeds up; home and arrival slow down. Without a jump before it, an arrival just drifts.
-    const launch = mode === 'leave' ? ramp : mode === 'drift' ? 0.3 : 1 - 0.7 * ramp;
+    const brake = slowFrom ? Math.min(1, Math.max(0, now - slowFrom) / FADE) : 0;
+    // Leaving speeds up, home slows down, an arrival holds its speed until the page is ready.
+    const launch = mode === 'leave' ? ramp : mode === 'home' ? 1 - 0.7 * ramp : mode === 'arrive' ? 1 - 0.7 * brake : 0.3;
     const speed = 0.3 + 17 * launch * launch;
     ctx.fillStyle = '#03040d';
     ctx.fillRect(0, 0, w, h);

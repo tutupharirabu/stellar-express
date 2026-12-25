@@ -19,7 +19,8 @@ function setLang(to: Lang) {
 }
 
 type Photo = Apod & { shifted: boolean };
-const CONCURRENCY = 4;
+const CONCURRENCY = 8;
+const PHOTOS_MS = 8000; // longest the warp waits for photos; a slow NASA server must not trap the visitor
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -413,9 +414,9 @@ function windowInfoFor(st: EntryState): WindowInfo {
   return { status: 'loading' };
 }
 
-async function applyTrainWindows() {
+async function applyTrainWindows(photosMs = 0) {
   if (!train || !ctx) return;
-  const ready = train.setWindows(ctx.years);
+  const ready = train.setWindows(ctx.years, photosMs);
   ctx.states.forEach((st, year) => {
     const idx = ctx!.indexByYear.get(year);
     if (idx != null) train!.setWindow(idx, windowInfoFor(st));
@@ -456,10 +457,12 @@ function fallbackToFlat() {
 async function ensureTrain() {
   if (train || trainLoading || !use3d) return;
   trainLoading = true;
-  // The stars of the warp keep streaming behind the tickets until the train can be drawn.
-  // Only the landing page leaves with a warp; a reload or a language switch gets a calm drift.
+  // Coming from the landing page, its warp keeps going until the train and its photos have loaded.
+  // A reload or a direct link gets a calm drift behind the tickets instead.
   const [nav] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
-  const endStars = warpArrive(nav?.type === 'navigate' && document.referrer.split('?')[0] === location.origin + route.home);
+  const jumped = nav?.type === 'navigate' && document.referrer.split('?')[0] === location.origin + route.home;
+  const endStars = warpArrive(jumped);
+  document.documentElement.classList.toggle('arriving', jumped);
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     fallbackToFlat();
@@ -475,7 +478,8 @@ async function ensureTrain() {
     canvas.hidden = false;
     document.documentElement.classList.add('has-3d');
     ensureObserver();
-    await applyTrainWindows();
+    trainReady = jumped; // the warp hides the canvas, so its own fade can already be over
+    await applyTrainWindows(jumped ? PHOTOS_MS : 0);
     trainReady = true;
     updateTrainVisibility();
   } catch {
@@ -483,6 +487,7 @@ async function ensureTrain() {
   } finally {
     trainLoading = false;
     endStars();
+    document.documentElement.classList.remove('arriving');
   }
 }
 
