@@ -1,6 +1,7 @@
 ---
 import { routes, strings, type Lang } from '../i18n';
 import Avatar from './Avatar.astro';
+import MotionIcon from './MotionIcon.astro';
 
 interface Props { lang: Lang; page: 'home' | 'journey'; }
 const { lang, page } = Astro.props;
@@ -22,7 +23,11 @@ const t = strings[lang];
       <span>EN</span><span class="sr-only"> English</span>
     </a>
   </nav>
-  <button class="motion-toggle" type="button" data-motion-toggle aria-pressed="false" data-label-pause={t.motion.pause} data-label-resume={t.motion.resume}>{t.motion.pause}</button>
+  {page === 'home' && (
+  <button class="motion-toggle icon-only" type="button" data-motion-toggle data-label-pause={t.motion.pause} data-label-resume={t.motion.resume} aria-label={t.motion.pause} title={t.motion.pause}>
+    <MotionIcon />
+  </button>
+  )}
   {page === 'home' && (
   <div class="contact-wrap">
     <button class="contact-btn" id="contact-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="contact-menu" aria-label={t.contact.menu}>
@@ -81,7 +86,7 @@ const t = strings[lang];
           </a>
         </nav>
       </div>
-      <button class="motion-toggle" type="button" data-motion-toggle aria-pressed="false" data-label-pause={t.motion.pause} data-label-resume={t.motion.resume}>{t.motion.pause}</button>
+      <button class="motion-toggle" type="button" data-motion-toggle data-label-pause={t.motion.pause} data-label-resume={t.motion.resume}><MotionIcon /><span data-motion-label>{t.motion.pause}</span></button>
     </div>
   </div>
   )}

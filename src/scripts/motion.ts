@@ -23,10 +23,14 @@ const syncVideos = () => {
 const setPaused = (paused: boolean) => {
   root.classList.toggle('motion-paused', paused);
   syncVideos();
-  window.dispatchEvent(new CustomEvent('motionchange', { detail: { paused } }));
   buttons.forEach((btn) => {
-    btn.setAttribute('aria-pressed', String(paused));
-    btn.textContent = paused ? (btn.dataset.labelResume ?? t.motion.resume) : (btn.dataset.labelPause ?? t.motion.pause);
+    const text = paused ? (btn.dataset.labelResume ?? t.motion.resume) : (btn.dataset.labelPause ?? t.motion.pause);
+    const label = btn.querySelector('[data-motion-label]');
+    if (label) label.textContent = text;
+    else {
+      btn.setAttribute('aria-label', text);
+      btn.title = text;
+    }
   });
 };
 
