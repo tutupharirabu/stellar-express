@@ -4,14 +4,19 @@ import {
   type Apod, type Birthday,
 } from '../lib/apod';
 import type { SkyTrain, WindowInfo } from './train3d';
-import { currentLang, routes, strings } from '../i18n';
+import { currentLang, routes, strings, type Lang } from '../i18n';
 import { warpArrive, warpJump } from './warp';
 
-const lang = currentLang();
-const tr = strings[lang];
-const trj = tr.journey;
-const trApp = tr.app;
-const route = routes[lang];
+let lang = currentLang();
+let trj = strings[lang].journey;
+let trApp = strings[lang].app;
+let route = routes[lang];
+function setLang(to: Lang) {
+  lang = to;
+  trj = strings[to].journey;
+  trApp = strings[to].app;
+  route = routes[to];
+}
 
 type Photo = Apod & { shifted: boolean };
 const CONCURRENCY = 4;
@@ -50,7 +55,6 @@ const journeyMenuBtn = $<HTMLButtonElement>('journey-menu-btn');
 const headActions = $('head-actions');
 
 const today = todayIso();
-const ageLabel = trApp.age;
 
 // ---------- 3D support ----------
 function hasWebGL() {
@@ -90,8 +94,10 @@ function edges() {
   prev.disabled = i <= 0;
   next.disabled = i >= linkedYears().length - 1;
 }
+const syncMenuHeight = () => resultsHead?.style.setProperty('--menu-h', `calc(${headActions.offsetHeight}px + var(--s2))`);
 function measure() {
   document.documentElement.style.setProperty('--strip-h', `${strip.offsetHeight}px`);
+  syncMenuHeight();
   edges();
 }
 function centre(link: HTMLElement, smooth: boolean) {
@@ -259,6 +265,9 @@ interface RunCtx {
   slots: Map<number, HTMLElement>;
   indexByYear: Map<number, number>;
   years: number[];
+  pre: Birthday[];
+  post: Birthday[];
+  report: () => void;
   retry: (b: Birthday) => void;
 }
 
@@ -270,7 +279,22 @@ function when(b: Birthday) {
     h('span', { class: 'when-main' },
       h('b', { text: String(b.year) }),
       h('span', { class: 'when-date', text: dayMonth(b.date, lang) })),
-    h('span', { class: 'when-age', text: ageLabel(b.age) }));
+    h('span', { class: 'when-age', text: trApp.age(b.age) }));
+}
+function preEntry(pre: Birthday[]) {
+  const first = pre[0], last = pre[pre.length - 1];
+  const range = first.year === last.year ? String(first.year) : `${first.year}–${last.year}`;
+  return h('li', { class: 'entry pre' },
+    h('article', { class: 'ticket' },
+      h('p', { class: 'when' },
+        h('span', { class: 'when-main' }, h('b', { text: range })),
+        h('span', { class: 'when-age', text: trApp.ageRange(first.age, last.age) })),
+      h('div', { class: 'body' }, statusNode(trApp.preStatus(pre.length)))));
+}
+function writeSummary(post: Birthday[]) {
+  // Word joiners keep the range on one line.
+  const span = post.length ? `${post[0].year}\u2060–\u2060${post[post.length - 1].year}` : '';
+  summary.textContent = post.length ? trApp.summaryInArchive(post.length, span) : trApp.summaryEmpty;
 }
 const placeholder = (text: string, short = true, ...extra: (Node | null)[]) =>
   h('div', { class: short ? 'ph short' : 'ph' }, h('p', { class: 'txt', text }), ...extra.filter((n): n is Node => n != null));
@@ -478,24 +502,16 @@ async function run(birth: string) {
   if (upcoming) yearsList.push(upcoming.year);
   const indexByYear = new Map(yearsList.map((y, i) => [y, i]));
 
+  const outcome = new Map<number, 'ok' | 'missing' | 'error'>();
   const runCtx: RunCtx = {
-    id: myId, states, slots, indexByYear, years: yearsList,
+    id: myId, states, slots, indexByYear, years: yearsList, pre, post, report,
     retry: (b) => { void load(b).then(report); },
   };
   ctx = runCtx;
 
   // Build the journey rail.
   const items: HTMLElement[] = [];
-  if (pre.length) {
-    const first = pre[0], last = pre[pre.length - 1];
-    const range = first.year === last.year ? String(first.year) : `${first.year}–${last.year}`;
-    items.push(h('li', { class: 'entry pre' },
-      h('article', { class: 'ticket' },
-        h('p', { class: 'when' },
-          h('span', { class: 'when-main' }, h('b', { text: range })),
-          h('span', { class: 'when-age', text: trApp.ageRange(first.age, last.age) })),
-        h('div', { class: 'body' }, statusNode(trApp.preStatus(pre.length))))));
-  }
+  if (pre.length) items.push(preEntry(pre));
   for (const b of post) {
     const body = h('div', { class: 'body', 'aria-busy': 'true' });
     slots.set(b.year, body);
@@ -522,9 +538,7 @@ async function run(birth: string) {
   }
   years.replaceChildren(...yearItems);
 
-  // Word joiners keep the range on one line.
-  const span = post.length ? `${post[0].year}\u2060–\u2060${post[post.length - 1].year}` : '';
-  summary.textContent = post.length ? trApp.summaryInArchive(post.length, span) : trApp.summaryEmpty;
+  writeSummary(post);
   strip.hidden = false;
   results.hidden = false;
   measure();
@@ -538,18 +552,18 @@ async function run(birth: string) {
   }
 
   if (!post.length) {
-    status.textContent = trApp.allPre;
+    report();
     if (train) train.setWindows([]);
     return;
   }
 
   // Load photos: newest first, then outward from the oldest (the first window).
-  const outcome = new Map<number, 'ok' | 'missing' | 'error'>();
   function report() {
     if (ctx !== runCtx) return;
     const ok = [...outcome.values()].filter((v) => v === 'ok').length;
     const failed = [...outcome.values()].filter((v) => v === 'error').length;
-    status.textContent = ok === post.length ? '' : trApp.report(ok, post.length, failed); // only speak up when something is missing
+    // Only speak up when something is missing.
+    status.textContent = !post.length ? trApp.allPre : ok === post.length ? '' : trApp.report(ok, post.length, failed);
   }
 
   async function load(b: Birthday) {
@@ -603,8 +617,8 @@ async function run(birth: string) {
 }
 
 // ---------- wiring ----------
-const SHARE_TITLE = (lang === 'en' ? import.meta.env.PUBLIC_SHARE_TITLE_EN : import.meta.env.PUBLIC_SHARE_TITLE) || trj.shareTitle;
-const SHARE_TEXT = (lang === 'en' ? import.meta.env.PUBLIC_SHARE_TEXT_EN : import.meta.env.PUBLIC_SHARE_TEXT) || trj.shareText;
+const shareTitle = () => (lang === 'en' ? import.meta.env.PUBLIC_SHARE_TITLE_EN : import.meta.env.PUBLIC_SHARE_TITLE) || trj.shareTitle;
+const shareText = () => (lang === 'en' ? import.meta.env.PUBLIC_SHARE_TEXT_EN : import.meta.env.PUBLIC_SHARE_TEXT) || trj.shareText;
 const shareMenu = $('share-menu');
 const shareX = $<HTMLAnchorElement>('share-x');
 const shareWa = $<HTMLAnchorElement>('share-wa');
@@ -630,8 +644,8 @@ function toggleShareMenu(open: boolean, focusTrigger = false) {
     const sr = share.getBoundingClientRect();
     shareMenu.style.transformOrigin = `${sr.left + sr.width / 2 - menuLeft}px 0`;
     const url = location.href;
-    shareX.href = `https://x.com/intent/post?text=${encodeURIComponent(SHARE_TITLE)}&url=${encodeURIComponent(url)}`;
-    shareWa.href = `https://wa.me/?text=${encodeURIComponent(`${SHARE_TEXT}\n${url}`)}`;
+    shareX.href = `https://x.com/intent/post?text=${encodeURIComponent(shareTitle())}&url=${encodeURIComponent(url)}`;
+    shareWa.href = `https://wa.me/?text=${encodeURIComponent(`${shareText()}\n${url}`)}`;
     menuItems()[0]?.focus();
   } else if (focusTrigger) share.focus();
 }
@@ -678,7 +692,7 @@ shareIg.addEventListener('click', async () => {
   toggleShareMenu(false, true);
   const url = location.href;
   if (navigator.share) {
-    navigator.share({ title: SHARE_TITLE, text: SHARE_TEXT, url })
+    navigator.share({ title: shareTitle(), text: shareText(), url })
       .then(() => showShareStatus(trj.shared))
       .catch((err: unknown) => {
         const aborted = typeof err === 'object' && err !== null && 'name' in err && err.name === 'AbortError';
@@ -715,13 +729,11 @@ document.addEventListener('pointerdown', (e) => {
 });
 headActions?.addEventListener('click', (e) => {
   const link = (e.target as HTMLElement).closest('a');
-  // Language links reload the page; the menu is restored by the inline script in HeaderControls.
+  // The language switch happens in place, so the menu stays open for it.
   if (resultsHead?.classList.contains('menu-open') && link && !link.hasAttribute('data-lang-link')) setHeadMenu(false);
 });
 // The controls wrap on narrow phones: the clip-path reads the real row height.
-if (headActions && resultsHead) {
-  new ResizeObserver(() => resultsHead.style.setProperty('--menu-h', `calc(${headActions.offsetHeight}px + var(--s2))`)).observe(headActions);
-}
+if (headActions) new ResizeObserver(syncMenuHeight).observe(headActions);
 
 // Back to top (mobile/tablet): shows once the reader has scrolled into the journey.
 const toTop = $<HTMLButtonElement>('to-top');
@@ -860,8 +872,80 @@ function syncLangLinks() {
 }
 syncLangLinks();
 
-// Page is still hidden here, so the restored menu does not visibly steal focus.
-if (document.documentElement.classList.contains('menu-restored')) setHeadMenu(true);
+// ---------- language: swap the text in place, so the train, the tickets and the scroll position stay ----------
+const pages = new Map<Lang, Promise<Document>>();
+function loadPage(to: Lang) {
+  let page = pages.get(to);
+  if (!page) {
+    page = fetch(routes[to].journey).then(async (r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return new DOMParser().parseFromString(await r.text(), 'text/html');
+    });
+    page.catch(() => pages.delete(to));
+    pages.set(to, page);
+  }
+  return page;
+}
+// Both pages come from one template: walk them side by side and take over text and labels.
+function translate(el: Element, from: Element) {
+  for (const name of ['aria-label', 'title', 'alt', 'href']) {
+    const value = from.getAttribute(name);
+    if (value != null) el.setAttribute(name, value);
+  }
+  if (el.childNodes.length !== from.childNodes.length) return; // filled by this script, translated below
+  el.childNodes.forEach((node, i) => {
+    const twin = from.childNodes[i];
+    if (node.nodeType === Node.TEXT_NODE) node.nodeValue = twin.nodeValue;
+    else if (node instanceof Element) translate(node, twin as Element);
+  });
+}
+
+let wanted = lang;
+let pillTimer = 0;
+async function switchLang(to: Lang, href: string) {
+  wanted = to;
+  // The pill answers the tap at once; the text follows when the other page is in.
+  const root = document.documentElement;
+  root.classList.remove('lang-changed', 'lang-live');
+  langLinks.forEach((l) => { if (l.dataset.langLink === to) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current'); });
+  void root.offsetWidth; // restart the slide on a quick second tap
+  root.classList.add('lang-changed', 'lang-live');
+  clearTimeout(pillTimer);
+  pillTimer = window.setTimeout(() => root.classList.remove('lang-changed', 'lang-live'), 300);
+  try {
+    const page = await loadPage(to);
+    if (wanted !== to) return; // a later tap chose the other language
+    setLang(to);
+    root.lang = to;
+    document.title = page.title;
+    const description = 'meta[name="description"]';
+    document.querySelector(description)?.setAttribute('content', page.querySelector(description)?.getAttribute('content') ?? '');
+    for (const part of ['.skip-link', '#strip', 'h1', '.results-head-wrap', '#to-top', '.foot', '#dlg']) {
+      const el = document.querySelector(part), from = page.querySelector(part);
+      if (el && from) translate(el, from);
+    }
+    if (ctx) {
+      for (const [year, st] of ctx.states) {
+        document.querySelector(`#y${year} .when`)?.replaceWith(when(st.b));
+        renderEntry(year);
+      }
+      if (ctx.pre.length) rail.querySelector('.entry.pre')?.replaceWith(preEntry(ctx.pre));
+      writeSummary(ctx.post);
+      if (status.textContent) ctx.report();
+    }
+    history.replaceState(null, '', `${route.journey}${location.search}${location.hash}`);
+    syncLangLinks();
+    measure();
+  } catch {
+    if (wanted === to) location.assign(href); // offline or a changed page: load it the normal way
+  }
+}
+langLinks.forEach((link) => link.addEventListener('click', (e) => {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // new tab or window
+  e.preventDefault();
+  const to = link.dataset.langLink;
+  if ((to === 'id' || to === 'en') && to !== wanted) void switchLang(to, link.href);
+}, { capture: true })); // before the handler in HeaderControls that prepares a page load
 
 const preset = new URLSearchParams(location.search).get('lahir');
 const validDate = (s: string) => {

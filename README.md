@@ -114,6 +114,7 @@ public/
 - **Aksesibilitas & gerak** — skip link, landmark, label ARIA, dialog native, fokus yang dikembalikan, live region, dan tombol jeda di halaman utama yang menghentikan video latar serta animasi twinkle. `prefers-reduced-motion: reduce` menghormati preferensi pengguna sejak awal; di halaman perjalanan preferensi ini mengganti kereta 3D dengan daftar kartu foto.
 - **Grain & latar** — grain memakai tekstur `public/brand/grain.webp` dan dapat diatur lewat token CSS `--grain-opacity` dan `--grain-size` di `src/styles/global.css`.
 - **Transisi halaman** — warp canvas di `src/scripts/warp.ts` tetap berjalan selama halaman tujuan dimuat, lalu browser melakukan crossfade antar halaman lewat `@view-transition`. Di halaman perjalanan, bintangnya terus melaju di belakang kartu sampai kereta 3D siap. "Ganti tanggal" memutar warp yang sama dengan arah terbalik. Listener `pageshow` membersihkan canvas saat halaman dipulihkan dari back/forward cache.
+- **Ganti bahasa di perjalanan** — `src/scripts/app.ts` mengambil halaman bahasa lain lalu menukar teksnya di tempat, jadi kereta dan posisi gulir tidak dimuat ulang. Struktur `Journey.astro` harus sama di kedua bahasa; kalau pengambilan gagal, halaman dimuat seperti biasa.
 
 ## Status & deploy
 

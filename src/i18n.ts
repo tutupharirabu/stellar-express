@@ -205,7 +205,7 @@ const en: typeof id = {
     menu: 'Page menu',
     toTop: 'Back to top',
     share: 'Share',
-    changeDate: 'Pick another date',
+    changeDate: 'Change date',
     shareX: 'Share on X',
     shareWa: 'Share on WhatsApp',
     shareIg: 'Share on Instagram',
