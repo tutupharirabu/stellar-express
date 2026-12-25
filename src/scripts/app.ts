@@ -259,15 +259,14 @@ function photoCard(b: Birthday, p: Photo): Node[] {
   });
   btn.addEventListener('click', () => openDetail(p, btn));
   return [
-    h('div', { class: 'detail-row' },
-      btn,
-      p.video ? h('span', { class: 'tag-inline mono', text: trApp.videoTag }) : null),
+    p.video ? h('p', { class: 'tag-inline mono', text: trApp.videoTag }) : null,
     h('h2', { lang: 'en', text: p.title }),
     h('p', { class: 'excerpt', lang: 'en', text: p.excerpt }),
     p.shifted ? h('p', { class: 'mono note', text: trApp.shiftedNote(human(p.date, lang)) }) : null,
     b.leapShift ? h('p', { class: 'mono note', text: trApp.leapNote }) : null,
-    h('p', { class: 'credit mono' },
-      h('span', { text: p.credit || 'NASA APOD' }),
+    h('p', { class: 'credit mono', text: p.credit || 'NASA APOD' }),
+    h('div', { class: 'detail-row' },
+      btn,
       h('a', { href: p.link, target: '_blank', rel: 'noopener', 'aria-label': trApp.sourceAria(p.title), text: trj.sourceLink })),
   ].filter(Boolean) as Node[];
 }
@@ -468,7 +467,8 @@ async function run(birth: string) {
   }
   years.replaceChildren(...yearItems);
 
-  const span = post.length ? `${post[0].year}–${post[post.length - 1].year}` : '';
+  // Word joiners keep the range on one line.
+  const span = post.length ? `${post[0].year}\u2060–\u2060${post[post.length - 1].year}` : '';
   summary.textContent = post.length ? trApp.summaryInArchive(post.length, span) : trApp.summaryEmpty;
   if (pre.length) summary.append(h('span', { class: 'pre-inline', text: trApp.summaryPre(pre.length) }));
   strip.hidden = false;

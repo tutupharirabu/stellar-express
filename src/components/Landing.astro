@@ -133,7 +133,7 @@ const demoSet = (url: string) => `${demoImg(url, 640)} 640w, ${demoImg(url, 1280
                 <p class="mono demo-meta">{item.year} — {t.demo.age(item.age)}</p>
                 <h3 lang="en">{item.title}</h3>
                 <p class="demo-excerpt" lang="en">{item.excerpt}</p>
-                <p class="mono demo-credit"><span lang="en">{item.credit}</span> — <a href={item.url} target="_blank" rel="noopener">{t.demo.sourceLink}</a></p>
+                <p class="mono credit"><span lang="en">{item.credit}</span><a href={item.url} target="_blank" rel="noopener">{t.demo.sourceLink}</a></p>
               </div>
             </article>
           </li>
