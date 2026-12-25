@@ -84,7 +84,7 @@ a { color: var(--accent); text-decoration-thickness: .09em; text-underline-offse
 .arriving :is(.strip, .results-head-wrap, .rail) { opacity: 0; transition: none; }
 /* pages crossfade into each other; browsers without support simply switch */
 @view-transition { navigation: auto; }
-.hero-stack { position: relative; z-index: 1; isolation: isolate; overflow: clip; background: radial-gradient(60% 90% at 88% 0%, rgb(88 70 190 / .3), transparent 70%), radial-gradient(50% 80% at 0% 100%, rgb(30 80 170 / .24), transparent 70%), var(--bg); }
+.hero-stack { position: relative; z-index: 1; isolation: isolate; overflow: clip; background: radial-gradient(60% 90% at 88% 0%, rgb(88 70 190 / .3), transparent 70%), var(--bg); }
 .hero-stack .wrap { max-inline-size: 76rem; }
 .hero-band, .foot { position: relative; z-index: 1; isolation: isolate; overflow: clip; }
 .foot { background: radial-gradient(60% 34% at 50% 34%, rgb(88 70 190 / .2), rgb(88 70 190 / .1) 45%, rgb(88 70 190 / .03) 75%, transparent), var(--bg); }
@@ -96,8 +96,9 @@ a { color: var(--accent); text-decoration-thickness: .09em; text-underline-offse
   inset-block-start: 0; }
 /* ASCII hero loop (ascii-magic animation, transcoded from ascii-magic-1.gif) */
 .hero-sky { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 48%, rgb(0 0 0 / .9) 52%, rgb(0 0 0 / .72) 56%, rgb(0 0 0 / .5) 60%, rgb(0 0 0 / .3) 64%, rgb(0 0 0 / .14) 68%, rgb(0 0 0 / .04) 72%, transparent 76%);
-  mask-image: linear-gradient(180deg, #000 0%, #000 48%, rgb(0 0 0 / .9) 52%, rgb(0 0 0 / .72) 56%, rgb(0 0 0 / .5) 60%, rgb(0 0 0 / .3) 64%, rgb(0 0 0 / .14) 68%, rgb(0 0 0 / .04) 72%, transparent 76%); }
+  /* dims behind the sample journey, but only ends at the footer */
+  --fade: linear-gradient(180deg, #000 0%, #000 46%, rgb(0 0 0 / .9) 54%, rgb(0 0 0 / .78) 64%, rgb(0 0 0 / .66) 74%, rgb(0 0 0 / .5) 84%, rgb(0 0 0 / .26) 93%, transparent 100%);
+  -webkit-mask-image: var(--fade); mask-image: var(--fade); }
 .hero-sky video { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: center 30%; }
 .hero-sky::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgb(7 10 21 / .92) 0%, rgb(7 10 21 / .78) 26%, rgb(7 10 21 / .36) 50%, rgb(7 10 21 / .12) 68%, transparent 82%); }
 /* ASCII Earth city-lights loop (ascii-magic animation, transcoded from ascii-magic-1 (1).gif) */
@@ -224,7 +225,6 @@ a { color: var(--accent); text-decoration-thickness: .09em; text-underline-offse
 .foot-logo { display: block; inline-size: 5.5rem; block-size: auto; margin-block-end: var(--s4); }
 /* ---------- demo gallery (adapted from 21st.dev Gallery4, id 692) ---------- */
 .demo-band { position: relative; z-index: 1; padding-block: var(--s7) var(--s6); }
-.demo-band::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(180deg, rgb(7 10 21 / 0) 0%, rgb(7 10 21 / .18) 4%, rgb(7 10 21 / .4) 8%, rgb(7 10 21 / .6) 12%, rgb(7 10 21 / .76) 16%, rgb(7 10 21 / .86) 22%, rgb(7 10 21 / .93) 30%, rgb(7 10 21 / .96) 40%, var(--bg) 70%, var(--bg) 100%); }
 .demo-head, .demo-lede { text-shadow: 0 1px 2px rgb(7 10 21 / .85), 0 0 14px rgb(7 10 21 / .6); }
 .demo-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s4); margin-block-end: var(--s5); }
 .demo-head h2 { font-weight: 500; font-size: var(--text-section); line-height: 1.1; letter-spacing: -.03em; margin-block-end: var(--s3); max-width: 16em; text-wrap: balance; }
