@@ -851,7 +851,8 @@ addEventListener('touchcancel', () => { touchStart = null; }, { passive: true })
 const langLinks = document.querySelectorAll<HTMLAnchorElement>('[data-lang-link]');
 // The other language keeps the birth date and the year the reader is on.
 function syncLangLinks() {
-  const hash = current ? `#y${current.dataset.year}` : '';
+  // No hash for the first year: it would scroll the header, and an open burger, under the strip.
+  const hash = current && linkedYears()[0]?.hash !== `#y${current.dataset.year}` ? `#y${current.dataset.year}` : '';
   langLinks.forEach((link) => {
     const target = link.dataset.langLink;
     if (target === 'id' || target === 'en') link.href = routes[target].journey + location.search + hash;
