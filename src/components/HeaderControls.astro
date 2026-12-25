@@ -91,8 +91,43 @@ const t = strings[lang];
   </div>
   )}
 </div>
+<script is:inline>
+  // Runs before first paint: restores the burger and the pill after a language switch.
+  try {
+    const key = 'se:lang';
+    const mode = sessionStorage.getItem(key);
+    if (mode) {
+      sessionStorage.removeItem(key);
+      const root = document.documentElement;
+      root.classList.add('lang-changed');
+      const panel = document.getElementById('home-panel');
+      const btn = document.getElementById('home-menu-btn');
+      if (mode === 'menu') {
+        root.classList.add('menu-restored');
+        // The burger exists only on mobile; on desktop the panel stays hidden.
+        if (panel && btn && matchMedia('(max-width: 700px)').matches) {
+          panel.hidden = false;
+          btn.setAttribute('aria-expanded', 'true');
+        }
+      }
+    }
+  } catch { /* storage blocked: the page still loads, just without restore */ }
+</script>
 
 <script>
+  // Language links: remember an open burger so the next page can restore it (see inline script above).
+  const root = document.documentElement;
+  if (root.classList.contains('lang-changed')) setTimeout(() => root.classList.remove('lang-changed', 'menu-restored'), 1500);
+  document.querySelectorAll<HTMLAnchorElement>('.lang-switch a').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      if (!(e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)) return;
+      // Clicking the active option must not reload the page.
+      if (a.hasAttribute('aria-current')) { e.preventDefault(); return; }
+      const panel = document.getElementById('home-panel');
+      const open = (!!panel && !panel.hidden) || !!document.querySelector('.results-head.menu-open');
+      try { sessionStorage.setItem('se:lang', open ? 'menu' : 'bar'); } catch { /* storage blocked */ }
+    });
+  });
   const btn = document.getElementById('contact-btn') as HTMLButtonElement | null;
   const menu = document.getElementById('contact-menu') as HTMLElement | null;
   const wrap = btn?.closest('.contact-wrap');
@@ -157,7 +192,8 @@ const t = strings[lang];
       if (e.key === 'Escape') { e.preventDefault(); setHome(false, true); }
     });
     homePanel.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).closest('a')) setHome(false);
+      const a = (e.target as HTMLElement).closest('a');
+      if (a && !a.closest('.lang-switch')) setHome(false);
     });
     matchMedia('(max-width: 700px)').addEventListener('change', (e) => { if (!e.matches) setHome(false); });
   }

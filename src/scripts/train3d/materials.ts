@@ -25,7 +25,7 @@ export function createTrainMaterials(): TrainMaterials {
 }
 
 /** Night-sky studio: a warm key strip, cool fill and the golden rail below. */
-export function createEnvironment(renderer: THREE.WebGLRenderer) {
+export async function createEnvironment(renderer: THREE.WebGLRenderer) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b1024);
   const plane = new THREE.PlaneGeometry(1, 1);
@@ -46,8 +46,14 @@ export function createEnvironment(renderer: THREE.WebGLRenderer) {
   panel(0x7f8fff, 2.4, 10, 2, 5, 3, 7); // violet nebula to the rear
   panel(0xcfdcff, 2.6, -10, 3, 3, 3, 6); // starlight on the nose
   panel(0xffb85c, 2.6, 0, -7, 4, 18, 2); // rail glow from below
+  // Compile for a cube target first, off the main thread; fromScene would wait for it.
+  const probe = new THREE.WebGLCubeRenderTarget(1, { type: THREE.HalfFloatType });
+  renderer.setRenderTarget(probe);
+  await renderer.compileAsync(scene, new THREE.PerspectiveCamera());
+  renderer.setRenderTarget(null);
+  probe.dispose();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const target = pmrem.fromScene(scene, 0.03);
+  const target = pmrem.fromScene(scene); // no extra blur: the metals are rough enough, and it costs another shader
   pmrem.dispose();
   plane.dispose();
   for (const m of mats) m.dispose();

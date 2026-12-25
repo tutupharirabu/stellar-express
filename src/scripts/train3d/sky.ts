@@ -148,7 +148,7 @@ function starGeometry() {
   return geo;
 }
 
-export function createSky(renderer: THREE.WebGLRenderer, coarse: boolean): Sky {
+export async function createSky(renderer: THREE.WebGLRenderer, coarse: boolean): Promise<Sky> {
   const quad = new THREE.PlaneGeometry(2, 2);
   const width = coarse ? 1024 : 2048;
   const nebula = new THREE.WebGLRenderTarget(width, width / 2, {
@@ -158,8 +158,10 @@ export function createSky(renderer: THREE.WebGLRenderer, coarse: boolean): Sky {
   const bake = new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERTEX, fragmentShader: BAKE_FRAGMENT, depthTest: false });
   const bakeMesh = new THREE.Mesh(quad, bake);
   bakeMesh.frustumCulled = false;
+  const bakeCamera = new THREE.Camera();
   renderer.setRenderTarget(nebula);
-  renderer.render(bakeMesh, new THREE.Camera());
+  await renderer.compileAsync(bakeMesh, bakeCamera);
+  renderer.render(bakeMesh, bakeCamera);
   renderer.setRenderTarget(null);
   bake.dispose();
 

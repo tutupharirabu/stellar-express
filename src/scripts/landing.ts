@@ -40,6 +40,10 @@ if (matchMedia('(pointer: coarse)').matches) {
   input.inputMode = 'none';
   $('lahir-hint').textContent = t.touchHint;
 }
+// Fetch the 3D scene while the date is being filled in, so the journey can start right after the warp.
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  input.addEventListener('focus', () => { import('./train3d').catch(() => {}); }, { once: true });
+}
 
 function dmy(iso: string) { return `${iso.slice(8)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}`; }
 

@@ -5,6 +5,7 @@ import {
 } from '../lib/apod';
 import type { SkyTrain, WindowInfo } from './train3d';
 import { currentLang, routes, strings } from '../i18n';
+import { warpArrive, warpJump } from './warp';
 
 const lang = currentLang();
 const tr = strings[lang];
@@ -65,14 +66,17 @@ function hasWebGL() {
 let use3d = !reduced() && hasWebGL();
 let train: SkyTrain | null = null;
 let trainLoading = false;
+let trainReady = false;
 let resultsVisible = false;
 let resultsObserver: IntersectionObserver | null = null;
 
 if (!use3d) document.documentElement.classList.add('no-3d');
 
 // ---------- year strip ----------
-// Prev/next count from a step that is still gliding, so fast clicks advance one year each.
+// Year a glide is heading for (index into the linked years), -1 when nothing glides.
+// Prev/next count from it, so fast clicks advance one year each.
 let stepIdx = -1;
+let glideIdle = 0;
 function linkedYears() { return [...years.querySelectorAll<HTMLAnchorElement>('a[href^="#y"]')]; }
 function yearPos() {
   return stepIdx >= 0 ? stepIdx : linkedYears().findIndex((a) => a.hash === `#y${current?.dataset.year}`);
@@ -95,18 +99,36 @@ function centre(link: HTMLElement, smooth: boolean) {
     - (scroller.clientWidth - link.offsetWidth) / 2;
   scroller.scrollTo({ left, behavior: smooth && !reduced() ? 'smooth' : 'auto' });
 }
-function goTo(i: number) {
+// Point the camera and the strip at the destination now, not at every year that scrolls past.
+function aim(i: number) {
   const link = linkedYears()[i];
   if (!link) return;
   stepIdx = i;
-  document.getElementById(link.hash.slice(1))?.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
+  clearTimeout(glideIdle);
+  glideIdle = window.setTimeout(release, 300); // the page may already be there and never scroll
+  centre(link, true);
+  syncTrain();
   edges();
+}
+// The glide ended or the reader took over: follow the year on screen again.
+function release() {
+  if (stepIdx < 0) return;
+  stepIdx = -1;
+  const link = years.querySelector<HTMLElement>('[aria-current]');
+  if (link) centre(link, true);
+  syncTrain();
+  edges();
+}
+function goTo(i: number) {
+  const link = linkedYears()[i];
+  if (!link) return;
+  aim(i);
+  document.getElementById(link.hash.slice(1))?.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
 }
 prev.addEventListener('click', () => goTo(yearPos() - 1));
 next.addEventListener('click', () => goTo(yearPos() + 1));
 // The link still sets the hash; Chromium alone ignores the jump while another glide is running.
 years.addEventListener('click', (e) => goTo(linkedYears().indexOf((e.target as Element).closest('a')!)));
-addEventListener('scrollend', () => { stepIdx = -1; edges(); });
 scroller.addEventListener('scroll', edges, { passive: true });
 let resizeQueued = false;
 addEventListener('resize', () => {
@@ -144,18 +166,23 @@ function spy() {
   const link = years.querySelector<HTMLAnchorElement>(`a[href="#y${cur.dataset.year}"]`);
   if (link) {
     link.setAttribute('aria-current', 'true');
-    centre(link, true);
-    if (linkedYears()[stepIdx] === link) stepIdx = -1; // Safari before 26.2 has no scrollend
+    if (stepIdx < 0) centre(link, true);
   }
   syncTrain();
   syncLangLinks();
   edges();
 }
-addEventListener('scroll', () => { if (!spyQueued) { spyQueued = true; requestAnimationFrame(spy); } }, { passive: true });
+addEventListener('scroll', () => {
+  if (!spyQueued) { spyQueued = true; requestAnimationFrame(spy); }
+  clearTimeout(glideIdle);
+  glideIdle = window.setTimeout(release, 120); // a running glide sends scroll events; silence ends it
+}, { passive: true });
 
 function syncTrain(immediate = false) {
-  if (!train || !ctx || !current) return;
-  const idx = ctx.indexByYear.get(Number(current.dataset.year));
+  if (!train || !ctx) return;
+  const year = stepIdx >= 0 ? linkedYears()[stepIdx]?.hash.slice(2) : current?.dataset.year;
+  if (!year) return;
+  const idx = ctx.indexByYear.get(Number(year));
   if (idx != null) train.focus(idx, immediate);
 }
 
@@ -362,19 +389,20 @@ function windowInfoFor(st: EntryState): WindowInfo {
   return { status: 'loading' };
 }
 
-function applyTrainWindows() {
+async function applyTrainWindows() {
   if (!train || !ctx) return;
-  train.setWindows(ctx.years);
+  const ready = train.setWindows(ctx.years);
   ctx.states.forEach((st, year) => {
     const idx = ctx!.indexByYear.get(year);
     if (idx != null) train!.setWindow(idx, windowInfoFor(st));
   });
   syncTrain(true);
+  await ready;
 }
 
 function updateTrainVisibility() {
   const on = !!train && resultsVisible && !results.hidden && document.visibilityState === 'visible';
-  canvas.classList.toggle('on', on);
+  canvas.classList.toggle('on', on && trainReady);
   train?.setVisible(on);
 }
 
@@ -404,27 +432,33 @@ function fallbackToFlat() {
 async function ensureTrain() {
   if (train || trainLoading || !use3d) return;
   trainLoading = true;
+  // The stars of the warp keep streaming behind the tickets until the train can be drawn.
+  // Only the landing page leaves with a warp; a reload or a language switch gets a calm drift.
+  const [nav] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+  const endStars = warpArrive(nav?.type === 'navigate' && document.referrer.split('?')[0] === location.origin + route.home);
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    fallbackToFlat();
+  }, { once: true });
   try {
     // Three.js is heavy and the scene only exists after a date is entered, so
     // its module is code-split instead of shipped with the first paint.
     const mod = await import('./train3d');
-    if (!use3d) return;
-    const t = mod.createSkyTrain(canvas);
+    const t = await mod.createSkyTrain(canvas);
     if (!t) throw new Error('webgl unavailable');
+    if (!use3d) { t.dispose(); return; } // the context was lost while building
     train = t;
     canvas.hidden = false;
     document.documentElement.classList.add('has-3d');
-    canvas.addEventListener('webglcontextlost', (e) => {
-      e.preventDefault();
-      fallbackToFlat();
-    }, { once: true });
-    applyTrainWindows();
     ensureObserver();
-    requestAnimationFrame(() => { updateTrainVisibility(); syncTrain(true); });
+    await applyTrainWindows();
+    trainReady = true;
+    updateTrainVisibility();
   } catch {
     fallbackToFlat();
   } finally {
     trainLoading = false;
+    endStars();
   }
 }
 
@@ -491,7 +525,6 @@ async function run(birth: string) {
   // Word joiners keep the range on one line.
   const span = post.length ? `${post[0].year}\u2060–\u2060${post[post.length - 1].year}` : '';
   summary.textContent = post.length ? trApp.summaryInArchive(post.length, span) : trApp.summaryEmpty;
-  if (pre.length) summary.append(h('span', { class: 'pre-inline', text: trApp.summaryPre(pre.length) }));
   strip.hidden = false;
   results.hidden = false;
   measure();
@@ -516,7 +549,7 @@ async function run(birth: string) {
     if (ctx !== runCtx) return;
     const ok = [...outcome.values()].filter((v) => v === 'ok').length;
     const failed = [...outcome.values()].filter((v) => v === 'error').length;
-    status.textContent = trApp.report(ok, post.length, failed);
+    status.textContent = ok === post.length ? '' : trApp.report(ok, post.length, failed); // only speak up when something is missing
   }
 
   async function load(b: Birthday) {
@@ -553,7 +586,6 @@ async function run(birth: string) {
     edges();
   }
 
-  status.textContent = trApp.loadingPhotos(post.length);
   const ordered: Birthday[] = [];
   if (post.length) {
     const rest = [...post];
@@ -580,7 +612,6 @@ const shareIg = $<HTMLButtonElement>('share-ig');
 const shareCopy = $<HTMLButtonElement>('share-copy');
 const menuItems = () => [...shareMenu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 let shareTimer = 0;
-let shareFromMenu = false;
 
 // Success clears after 4 s; a failure stays until the next input so its recovery step can be read.
 function showShareStatus(text: string, sticky = false) {
@@ -594,15 +625,15 @@ function toggleShareMenu(open: boolean, focusTrigger = false) {
   shareMenu.hidden = !open;
   share.setAttribute('aria-expanded', String(open));
   if (open) {
-    shareFromMenu = !!resultsHead?.classList.contains('menu-open');
+    // Origin from layout position, not the menu's rect: that rect is scaled while it opens.
+    const menuLeft = (shareMenu.offsetParent?.getBoundingClientRect().left ?? 0) + shareMenu.offsetLeft;
+    const sr = share.getBoundingClientRect();
+    shareMenu.style.transformOrigin = `${sr.left + sr.width / 2 - menuLeft}px 0`;
     const url = location.href;
     shareX.href = `https://x.com/intent/post?text=${encodeURIComponent(SHARE_TITLE)}&url=${encodeURIComponent(url)}`;
     shareWa.href = `https://wa.me/?text=${encodeURIComponent(`${SHARE_TEXT}\n${url}`)}`;
     menuItems()[0]?.focus();
-  } else if (focusTrigger) {
-    const target = shareFromMenu && journeyMenuBtn?.getClientRects().length ? journeyMenuBtn : share;
-    target.focus();
-  }
+  } else if (focusTrigger) share.focus();
 }
 
 async function copyShareLink(success = trj.shareCopied) {
@@ -616,13 +647,13 @@ async function copyShareLink(success = trj.shareCopied) {
 
 share.addEventListener('click', () => toggleShareMenu(shareMenu.hidden));
 share.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !shareMenu.hidden) { e.preventDefault(); toggleShareMenu(false); }
+  if (e.key === 'Escape' && !shareMenu.hidden) { e.preventDefault(); e.stopPropagation(); toggleShareMenu(false); } // the burger menu stays
   if (e.key === 'ArrowDown' && shareMenu.hidden) { e.preventDefault(); toggleShareMenu(true); }
 });
 document.addEventListener('pointerdown', (e) => {
   if (shareMenu.hidden) return;
   const target = e.target as Node;
-  if (!shareMenu.contains(target) && target !== share) toggleShareMenu(false);
+  if (!shareMenu.contains(target) && !share.contains(target)) toggleShareMenu(false);
 });
 shareMenu.addEventListener('keydown', (e) => {
   const items = menuItems();
@@ -666,7 +697,10 @@ function setHeadMenu(open: boolean, returnFocus = false) {
   resultsHead.classList.toggle('menu-open', open);
   journeyMenuBtn.setAttribute('aria-expanded', String(open));
   if (open) headActions.querySelector<HTMLElement>('a, button')?.focus();
-  else if (returnFocus) journeyMenuBtn.focus();
+  else {
+    if (!shareMenu.hidden) toggleShareMenu(false); // its button goes away with the menu
+    if (returnFocus) journeyMenuBtn.focus();
+  }
 }
 journeyMenuBtn?.addEventListener('click', () => {
   setHeadMenu(journeyMenuBtn.getAttribute('aria-expanded') !== 'true');
@@ -676,14 +710,18 @@ resultsHead?.addEventListener('keydown', (e) => {
 });
 document.addEventListener('pointerdown', (e) => {
   if (!resultsHead?.classList.contains('menu-open')) return;
-  if (!resultsHead.contains(e.target as Node)) setHeadMenu(false);
+  const target = e.target as Node;
+  if (!resultsHead.contains(target) && !shareMenu.contains(target)) setHeadMenu(false);
 });
 headActions?.addEventListener('click', (e) => {
-  if (!resultsHead?.classList.contains('menu-open')) return;
-  const target = e.target as HTMLElement;
-  if (target.closest('#share')) setHeadMenu(false);
-  else if (target.closest('a')) setHeadMenu(false);
+  const link = (e.target as HTMLElement).closest('a');
+  // Language links reload the page; the menu is restored by the inline script in HeaderControls.
+  if (resultsHead?.classList.contains('menu-open') && link && !link.hasAttribute('data-lang-link')) setHeadMenu(false);
 });
+// The controls wrap on narrow phones: the clip-path reads the real row height.
+if (headActions && resultsHead) {
+  new ResizeObserver(() => resultsHead.style.setProperty('--menu-h', `calc(${headActions.offsetHeight}px + var(--s2))`)).observe(headActions);
+}
 
 // Back to top (mobile/tablet): shows once the reader has scrolled into the journey.
 const toTop = $<HTMLButtonElement>('to-top');
@@ -697,6 +735,7 @@ addEventListener('scroll', () => {
 }, { passive: true });
 syncToTop();
 toTop.addEventListener('click', () => {
+  aim(0);
   scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
 });
 
@@ -728,6 +767,15 @@ function nextTarget(dir: number, y: number, targets: number[]): number | null {
   for (let i = targets.length - 1; i >= 0; i--) if (targets[i] < y - 6) return targets[i];
   return null;
 }
+// Linked year whose entry fills the screen at scroll position `y`.
+function yearAt(y: number) {
+  const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockStart) || 0;
+  return Math.max(0, linkedYears().findLastIndex((a) => {
+    const li = document.getElementById(a.hash.slice(1));
+    return !!li && li.getBoundingClientRect().top + scrollY - pad <= y + 1;
+  }));
+}
+
 let pageLock = 0;
 // Trackpads stream many small pixel deltas; a mouse wheel clicks one large
 // notch (or line/page units). Only the latter should be paged by script, so
@@ -735,7 +783,7 @@ let pageLock = 0;
 const WHEEL_NOTCH = 50;
 addEventListener('wheel', (e) => {
   if (!finePointer.matches || !use3d || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-  if (e.deltaMode === 0 && Math.abs(e.deltaY) < WHEEL_NOTCH) return;
+  if (e.deltaMode === 0 && Math.abs(e.deltaY) < WHEEL_NOTCH) { release(); return; }
   if (dlg.open) return;
   const foot = document.querySelector<HTMLElement>('.foot');
   if (foot && scrollY > foot.getBoundingClientRect().top + scrollY + 2) return; // footer scrolls freely
@@ -745,6 +793,7 @@ addEventListener('wheel', (e) => {
   if (to == null) return; // no next snap point: native
   e.preventDefault();
   if (performance.now() < pageLock) return; // a touch glide is still running
+  aim(yearAt(to));
   scrollTo({ top: to, behavior: reduced() ? 'auto' : 'smooth' });
 }, { passive: false });
 
@@ -761,6 +810,7 @@ const footerStart = () => {
 };
 
 addEventListener('touchstart', (e) => {
+  release();
   touchHandled = false;
   touchCancelled = false;
   touchStart = null;
@@ -791,6 +841,7 @@ addEventListener('touchmove', (e) => {
   e.preventDefault();
   touchHandled = true;
   pageLock = performance.now() + 700;
+  aim(yearAt(to));
   scrollTo({ top: to, behavior: reduced() ? 'auto' : 'smooth' });
 }, { passive: false });
 
@@ -808,6 +859,9 @@ function syncLangLinks() {
 }
 syncLangLinks();
 
+// Page is still hidden here, so the restored menu does not visibly steal focus.
+if (document.documentElement.classList.contains('menu-restored')) setHeadMenu(true);
+
 const preset = new URLSearchParams(location.search).get('lahir');
 const validDate = (s: string) => {
   const d = new Date(`${s}T00:00:00Z`);
@@ -818,3 +872,9 @@ if (!preset || !/^\d{4}-\d{2}-\d{2}$/.test(preset) || !validDate(preset) || pres
 } else {
   void run(preset);
 }
+
+$<HTMLAnchorElement>('change-date').addEventListener('click', (e) => {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // new tab or window
+  e.preventDefault();
+  warpJump(() => location.assign(route.home), true);
+});

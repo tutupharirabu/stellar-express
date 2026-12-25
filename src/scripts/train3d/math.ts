@@ -1,6 +1,13 @@
 // ---------- math helpers ----------
 export const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
-export const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
+/** One exact step of a critically damped spring; keeps its speed when the goal moves. */
+export function springStep<K extends string>(pos: Record<K, number>, vel: Record<K, number>, key: K, goal: number, omega: number, dt: number) {
+  const a = pos[key] - goal;
+  const b = vel[key] + omega * a;
+  const e = Math.exp(-omega * dt);
+  pos[key] = goal + (a + b * dt) * e;
+  vel[key] = (b - omega * (a + b * dt)) * e;
+}
 export const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 export function mulberry32(seed: number) {

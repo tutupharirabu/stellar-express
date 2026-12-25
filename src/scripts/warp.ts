@@ -2,22 +2,50 @@
 let warpSeq = 0;
 let warpCanvas: HTMLCanvasElement | null = null;
 
-// Back/forward cache can restore the page after land() left the canvas opaque;
-// clear it so the restored page is not stuck behind the dark warp screen.
+// Back/forward cache can restore the page while the warp loop is still drawing;
+// stop the loop and clear the canvas so the restored page is not covered.
 addEventListener('pageshow', (e) => {
-  if (e.persisted && warpCanvas) {
+  if (!e.persisted) return;
+  warpSeq++; // a loop frozen in the back/forward cache must stop
+  if (warpCanvas) {
     warpCanvas.classList.remove('on');
     warpCanvas.hidden = true;
   }
 });
 
-/** Star-Wars-style jump: stretch stars, flash, then run `land` (navigate to the journey). */
-export function warpJump(land: () => void) {
+/**
+ * Star-Wars-style jump: stream the stars, then run `land` (navigate) while they keep moving.
+ * `reverse` plays the way back: the stars recede into the distance and calm down.
+ */
+export function warpJump(land: () => void, reverse = false) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
     land();
     return;
   }
-  // A newer date supersedes an in-flight jump.
+  stream(reverse ? 'home' : 'leave', land);
+}
+
+/**
+ * Stars behind the page while it gets ready. `jumped`: carry on the warp that brought the visitor here.
+ * Returns the function that fades them out.
+ */
+export function warpArrive(jumped: boolean) {
+  stream(jumped ? 'arrive' : 'drift');
+  const seq = warpSeq;
+  return () => {
+    if (seq !== warpSeq) return; // another jump took over the canvas
+    warpCanvas?.classList.remove('on');
+    setTimeout(() => {
+      if (seq !== warpSeq || !warpCanvas) return;
+      warpSeq++;
+      warpCanvas.hidden = true;
+    }, 250); // after the 220 ms fade
+  };
+}
+
+function stream(mode: 'leave' | 'home' | 'arrive' | 'drift', land?: () => void) {
+  const reverse = mode === 'home';
+  // A newer jump supersedes the one in flight.
   const seq = ++warpSeq;
   let canvas = warpCanvas;
   if (!canvas) {
@@ -32,7 +60,7 @@ export function warpJump(land: () => void) {
   const h = Math.max(1, innerHeight);
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    land();
+    land?.();
     return;
   }
   const el = canvas;
@@ -41,9 +69,14 @@ export function warpJump(land: () => void) {
   el.height = Math.round(h * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   el.hidden = false;
+  el.classList.toggle('behind', mode === 'arrive' || mode === 'drift');
   el.classList.remove('on');
   void el.offsetWidth; // restart the fade-in transition
+  // After a jump the stars are already on screen, so continue at full strength instead of fading in again.
+  el.style.transition = mode === 'arrive' ? 'none' : '';
   el.classList.add('on');
+  void el.offsetWidth;
+  el.style.transition = '';
 
   const count = Math.round(Math.max(140, Math.min(260, (w * h) / 5200)));
   const stars = Array.from({ length: count }, () => ({
@@ -55,19 +88,20 @@ export function warpJump(land: () => void) {
   const cx = w / 2;
   const cy = h / 2;
   const f = Math.max(w, h) * 0.5;
-  const DUR = 1120;
+  const RAMP = 700;
+  const LAND = 650;
   let start = 0;
   let last = 0;
   let landed = false;
 
   const frame = (now: number) => {
     if (seq !== warpSeq) return;
-    if (!start) { start = now; last = now; }
-    const dt = Math.min(0.035, (now - last) / 1000);
+    if (!start) { start = now; last = now - 16; } // a first step, so the first frame already has streaks
+    const dt = Math.min(0.02, (now - last) / 1000); // a longer step throws most stars out of view at full speed
     last = now;
-    const raw = (now - start) / DUR;
-    const t = Math.min(1, raw);
-    const launch = Math.max(0, Math.min(1, (t - 0.1) / 0.55));
+    const ramp = Math.min(1, (now - start) / RAMP);
+    // Leaving speeds up; home and arrival slow down. Without a jump before it, an arrival just drifts.
+    const launch = mode === 'leave' ? ramp : mode === 'drift' ? 0.3 : 1 - 0.7 * ramp;
     const speed = 0.3 + 17 * launch * launch;
     ctx.fillStyle = '#03040d';
     ctx.fillRect(0, 0, w, h);
@@ -79,18 +113,20 @@ export function warpJump(land: () => void) {
     ctx.fillRect(0, 0, w, h);
     ctx.lineCap = 'round';
     for (const s of stars) {
-      const pz = s.z + speed * dt;
-      s.z -= speed * dt;
-      if (s.z <= 0.035) {
-        s.x = Math.random() * 2 - 1;
-        s.y = Math.random() * 2 - 1;
-        s.z = 0.8 + Math.random() * 0.2;
+      const pz = s.z;
+      s.z += (reverse ? speed : -speed) * dt;
+      if (reverse ? s.z >= 1 : s.z <= 0.035) {
+        s.z = reverse ? 0.1 + Math.random() * 0.4 : 0.8 + Math.random() * 0.2;
+        // Coming home, a new star starts inside the view: from further out it would never drift in once they slow down.
+        s.x = (Math.random() * 2 - 1) * (reverse ? (s.z * cx) / f : 1);
+        s.y = (Math.random() * 2 - 1) * (reverse ? (s.z * cy) / f : 1);
         continue;
       }
       const inv = f / s.z;
       const sx = cx + s.x * inv;
       const sy = cy + s.y * inv;
       if (sx < -80 || sx > w + 80 || sy < -80 || sy > h + 80) {
+        if (reverse) continue; // still outside the view, on its way in
         s.x = Math.random() * 2 - 1;
         s.y = Math.random() * 2 - 1;
         s.z = 0.9;
@@ -109,27 +145,9 @@ export function warpJump(land: () => void) {
       ctx.lineTo(sx, sy);
       ctx.stroke();
     }
-    const flashIn = Math.max(0, Math.min(1, (t - 0.62) / 0.14));
-    const flash = flashIn * flashIn * (3 - 2 * flashIn);
-    if (flash > 0) {
-      const fg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.72);
-      fg.addColorStop(0, `rgba(236,243,255,${flash * 0.96})`);
-      fg.addColorStop(0.55, `rgba(184,208,255,${flash * 0.9})`);
-      fg.addColorStop(1, `rgba(96,130,235,${flash * 0.82})`);
-      ctx.fillStyle = fg;
-      ctx.fillRect(0, 0, w, h);
-    }
-    // Fade the flash and starfield back to the dark canvas colour, then land
-    // on the next page whose veil fades in from that same dark colour.
-    const blackout = Math.max(0, Math.min(1, (t - 0.76) / 0.16));
-    if (blackout > 0) {
-      ctx.fillStyle = `rgba(3,4,13,${blackout})`;
-      ctx.fillRect(0, 0, w, h);
-    }
-    if (!landed && t >= 0.94) {
+    if (land && !landed && now - start >= LAND) {
       landed = true;
-      land();
-      return; // keep the dark canvas up until the next page takes over
+      land(); // keep drawing: the stars stream while the next page loads and crossfades in
     }
     requestAnimationFrame(frame);
   };

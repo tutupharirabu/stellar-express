@@ -15,7 +15,7 @@ import { coachParts, gangwayParts } from './train3d/coach';
 import { instanced, layoutPositions, type Instance } from './train3d/geometry';
 import { couplingRodParts, driveWheelParts, LOCO_LAMPS, locoParts } from './train3d/loco';
 import { createEnvironment, createTrainMaterials } from './train3d/materials';
-import { clamp01, easeInOutCubic, easeOutCubic } from './train3d/math';
+import { clamp01, easeInOutCubic, springStep } from './train3d/math';
 import type { MergedParts } from './train3d/parts';
 import { createSky } from './train3d/sky';
 import { glowTexture, placeholderTexture } from './train3d/textures';
@@ -31,7 +31,8 @@ export interface WindowInfo {
 }
 
 export interface SkyTrain {
-  setWindows(years: number[]): void;
+  /** Resolves when the train can be drawn without a stall. */
+  setWindows(years: number[]): Promise<void>;
   setWindow(index: number, info: WindowInfo): void;
   focus(index: number, immediate?: boolean): void;
   resize(): void;
@@ -56,17 +57,10 @@ interface Win {
 const ROD_X = (LOCO_WHEELS[0] + LOCO_WHEELS[LOCO_WHEELS.length - 1]) / 2;
 const ROD_Z = -0.02;
 
-interface Anim {
-  t: number;
-  dur: number;
-  fx: number; fy: number; tx: number; ty: number;
-  z0: number;
-  outB: number;
-  panA: number; panB: number;
-  inA: number;
-}
+// Building the scene takes a few hundred ms; pausing between the parts lets the page draw and respond.
+const pause = () => new Promise<void>((resolve) => { setTimeout(resolve); });
 
-export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
+export async function createSkyTrain(canvas: HTMLCanvasElement): Promise<SkyTrain | null> {
   const coarse = matchMedia('(pointer: coarse)').matches;
   let renderer: THREE.WebGLRenderer;
   try {
@@ -80,6 +74,7 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
     renderer.toneMappingExposure = 1.1;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.debug.checkShaderErrors = false; // reading the logs stalls the first frame; turn on when editing shaders
   } catch {
     return null;
   }
@@ -103,13 +98,18 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
 
   // ---------- shared geometries ----------
   const G = { plane: new THREE.PlaneGeometry(1, 1) };
+  const loco = locoParts().merge();
+  await pause();
+  const coach = coachParts().merge();
+  await pause();
   const models = {
-    loco: locoParts().merge(),
+    loco,
+    coach,
     driveWheel: driveWheelParts().merge(),
     couplingRod: couplingRodParts().merge(),
-    coach: coachParts().merge(),
     gangway: gangwayParts().merge(),
   };
+  await pause();
   const ownedGeo = [
     G.plane,
     ...Object.values(models).flatMap((set) => set.map(([, geo]) => geo)),
@@ -118,7 +118,8 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
   let extraMats: THREE.Material[] = [];
 
   // ---------- lights ----------
-  const environment = createEnvironment(renderer);
+  const environment = await createEnvironment(renderer);
+  await pause();
   scene.environment = environment.texture;
   scene.add(new THREE.HemisphereLight(0xa9c0ff, 0x1a1126, 0.6));
   const key = new THREE.DirectionalLight(0xfff1d8, 2.6);
@@ -157,19 +158,20 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
   const flare = new THREE.Sprite(flareMat);
   scene.add(flare);
 
-  const sky = createSky(renderer, coarse);
+  const sky = await createSky(renderer, coarse);
   const track = createTrack(M);
   scene.add(sky.group, track.group);
+  await pause();
   // ---------- occasional planets, asteroids and comets behind the train ----------
   const passers = createPasserSystem(camera);
-  // Compile the hidden passers' shaders now, not on the frame they first appear.
-  renderer.compile(scene, camera);
+  await pause();
 
   // ---------- mutable scene state ----------
   let windows: Win[] = [];
   let xs: number[] = [];
   let active = 0;
   let visible = false;
+  let ready = false;
   let running = false;
   let rafId = 0;
   let lastT = 0;
@@ -177,7 +179,9 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
   let inflight = 0;
   let tokenSeq = 0;
   let introPending = false;
-  let anim: Anim | null = null;
+  let intro: { t: number; fromX: number } | null = null;
+  let gliding = false;
+  let panOmega = 9;
   let driveWheels: THREE.Group[] = [];
   let couplingRod: THREE.Group | null = null;
   let lampGlows: THREE.Sprite[] = [];
@@ -196,12 +200,13 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
   let lookTX = 0;
   let lookTY = WIN_Y;
   const cam = { lookX: 0, lookY: WIN_Y, zoom: 0 };
+  const vel = { lookX: 0, lookY: 0, zoom: 0 };
 
   const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
   let reduce = motionQuery.matches;
   const onMotionChange = (e: MediaQueryListEvent) => {
     reduce = e.matches;
-    if (reduce) finishAnim();
+    if (reduce && (intro || gliding)) settle();
   };
   motionQuery.addEventListener?.('change', onMotionChange);
 
@@ -329,13 +334,14 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
     for (const m of extraMats) m.dispose();
     extraMats = [];
     trainGroup.clear();
+    gliding = false;
     glow.visible = false;
     warmLight.visible = false;
   }
 
   function buildTrain(years: number[]) {
     clearTrain();
-    anim = null;
+    intro = null;
     introPending = true;
     active = 0;
     const n = years.length;
@@ -468,28 +474,44 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
   }
 
   // ---------- animation ----------
-  function finishAnim() {
-    if (!anim) return;
-    cam.lookX = anim.tx;
-    cam.lookY = anim.ty;
+  // Snap to the look targets and drop all motion state.
+  function settle() {
+    cam.lookX = lookTX;
+    cam.lookY = lookTY;
     cam.zoom = 0;
-    anim = null;
+    vel.lookX = 0;
+    vel.lookY = 0;
+    vel.zoom = 0;
+    intro = null;
+    gliding = false;
   }
 
-  function stepAnim(dt: number) {
-    if (!anim) return;
-    anim.t += dt;
-    const p = Math.min(1, anim.t / anim.dur);
-    const out = anim.outB > 0 ? easeOutCubic(clamp01(p / anim.outB)) : 1;
-    let z = anim.z0 + (1 - anim.z0) * out;
-    if (p >= anim.inA) z = 1 - easeInOutCubic((p - anim.inA) / (1 - anim.inA));
-    const pan = anim.panA === anim.panB
-      ? 1
-      : easeInOutCubic(clamp01((p - anim.panA) / (anim.panB - anim.panA)));
-    cam.lookX = anim.fx + (anim.tx - anim.fx) * pan;
-    cam.lookY = anim.fy + (anim.ty - anim.fy) * pan;
-    cam.zoom = z;
-    if (p >= 1) finishAnim();
+  // Opening shot: locomotive nose to the first window, 2.8 s.
+  function stepIntro(dt: number) {
+    if (!intro) return;
+    intro.t += dt;
+    const p = Math.min(1, intro.t / 2.8);
+    const oldX = cam.lookX;
+    const oldZoom = cam.zoom;
+    cam.zoom = p < 0.66 ? 1 : 1 - easeInOutCubic((p - 0.66) / 0.34);
+    cam.lookX = intro.fromX + (lookTX - intro.fromX) * easeInOutCubic(clamp01((p - 0.2) / 0.58));
+    cam.lookY = lookTY;
+    // Keep the speed so an interrupting target continues without a stop.
+    if (dt > 0) {
+      vel.lookX = (cam.lookX - oldX) / dt;
+      vel.zoom = (cam.zoom - oldZoom) / dt;
+    }
+    vel.lookY = 0;
+    if (p >= 1) settle();
+  }
+
+  function stepGlide(dt: number) {
+    springStep(cam, vel, 'lookX', lookTX, panOmega, dt);
+    springStep(cam, vel, 'lookY', lookTY, panOmega, dt);
+    // Pull back with the distance still to go: a hint for the next year, the full train for a long ride.
+    const togo = Math.abs(lookTX - cam.lookX) / SPACING;
+    springStep(cam, vel, 'zoom', Math.min(1, 0.35 * togo), 10, dt);
+    if (togo < 0.001 && Math.abs(vel.lookX) < 0.01 && cam.zoom < 0.001) settle();
   }
 
   function focus(index: number, immediate = false) {
@@ -506,21 +528,20 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
       cam.lookX = locoLookX;
       cam.lookY = lookTY;
       cam.zoom = 1;
-      anim = {
-        t: 0, dur: 2.8, fx: locoLookX, fy: lookTY, tx: lookTX, ty: lookTY,
-        z0: 1, outB: 0.2, panA: 0.2, panB: 0.78, inA: 0.66,
-      };
+      vel.lookX = 0;
+      vel.lookY = 0;
+      vel.zoom = 0;
+      intro = { t: 0, fromX: locoLookX };
+      gliding = false;
       updateActiveVisuals();
       applyCamera();
       return;
     }
 
     if (next === active) {
-      if (immediate && !anim) {
+      if (immediate && !intro && !gliding) {
         setTarget();
-        cam.lookX = lookTX;
-        cam.lookY = lookTY;
-        cam.zoom = 0;
+        settle();
         applyCamera();
       }
       return;
@@ -531,27 +552,16 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
     updateActiveVisuals();
     pump();
 
-    if (immediate) {
-      finishAnim();
-      cam.lookX = lookTX;
-      cam.lookY = lookTY;
-      cam.zoom = 0;
+    if (immediate || reduce) {
+      settle();
       applyCamera();
       return;
     }
-    if (reduce) {
-      finishAnim();
-      cam.lookX = lookTX;
-      cam.lookY = lookTY;
-      cam.zoom = 0;
-      return;
-    }
-    // Zoom out to see the train, glide along it, then zoom into the new window.
-    anim = {
-      t: 0, dur: 1.0,
-      fx: cam.lookX, fy: cam.lookY, tx: lookTX, ty: lookTY,
-      z0: cam.zoom, outB: 0.28, panA: 0.1, panB: 0.76, inA: 0.64,
-    };
+    // A new target retargets from the current position and speed.
+    intro = null;
+    const years = Math.abs(lookTX - cam.lookX) / SPACING;
+    panOmega = Math.max(5.5, 9 - 0.4 * Math.max(0, years - 1)); // longer rides take a little longer
+    gliding = true;
   }
 
   function tick(now: number) {
@@ -560,9 +570,12 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
     const dt = Math.min(0.05, lastT ? (now - lastT) / 1000 : 0.016);
     lastT = now;
     if (!reduce) time += dt;
-    if (anim) {
-      if (reduce) finishAnim();
-      else stepAnim(dt);
+    if (reduce) {
+      if (intro || gliding) settle();
+    } else if (intro) {
+      stepIntro(dt);
+    } else if (gliding) {
+      stepGlide(dt);
     }
     applyCamera();
     placeFlare();
@@ -589,7 +602,7 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
   }
 
   function startLoop() {
-    if (running || !visible) return;
+    if (running || !visible || !ready) return;
     running = true;
     lastT = 0;
     rafId = requestAnimationFrame(tick);
@@ -609,14 +622,7 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
     computeFraming();
     if (xs.length) {
       setTarget();
-      if (anim) {
-        anim.tx = lookTX;
-        anim.ty = lookTY;
-      } else {
-        cam.lookX = lookTX;
-        cam.lookY = lookTY;
-        cam.zoom = 0;
-      }
+      if (!intro && !gliding) settle();
     } else {
       cam.lookX = 0;
       cam.lookY = WIN_Y;
@@ -641,8 +647,14 @@ export function createSkyTrain(canvas: HTMLCanvasElement): SkyTrain | null {
   }
 
   return {
-    setWindows(years: number[]) {
+    async setWindows(years: number[]) {
       buildTrain(years);
+      ready = false;
+      stopLoop();
+      applyVisible();
+      // Drawing now would freeze the page until every shader has compiled; the driver does it in parallel.
+      await renderer.compileAsync(scene, camera);
+      ready = true;
       applyVisible();
     },
     setWindow(index: number, info: WindowInfo) {

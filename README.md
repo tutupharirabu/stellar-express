@@ -79,7 +79,7 @@ src/
 │   └── en/
 │       ├── index.astro         /en/
 │       └── perjalanan.astro    /en/perjalanan/
-├── layouts/Base.astro          <head>, font, skip link, page veil
+├── layouts/Base.astro          <head>, font, skip link
 ├── components/
 │   ├── Landing.astro           hero, form tanggal, galeri demo, catatan
 │   ├── Journey.astro           kereta 3D, strip tahun, kartu, dialog, berbagi
@@ -105,7 +105,7 @@ public/
 
 ## Catatan teknis
 
-- **Kereta 3D** — Three.js diimpor dinamis hanya saat perjalanan membutuhkannya. Satu gerbong berisi beberapa jendela per tahun; tekstur foto APOD dimuat sekali lalu disimpan selama sesi (tanpa eviksi) agar gulir cepat tidak menampilkan jendela kosong. Objek langit latar (planet, asteroid, dan komet berekor) bergerak ringan selama kereta melaju.
+- **Kereta 3D** — Three.js diimpor dinamis: diunduh saat kolom tanggal mulai diisi, dipakai di halaman perjalanan. Adegannya dibangun bertahap dan shader dikompilasi di latar belakang supaya halaman tidak membeku. Satu gerbong berisi beberapa jendela per tahun; tekstur foto APOD dimuat sekali lalu disimpan selama sesi (tanpa eviksi) agar gulir cepat tidak menampilkan jendela kosong. Objek langit latar (planet, asteroid, dan komet berekor) bergerak ringan selama kereta melaju.
 - **Fallback foto** — tanpa WebGL atau saat gerak dijeda, perjalanan dirender sebagai daftar kartu biasa. Foto tidak memakai lazy-loading agar seluruh ulang tahun tetap tampil saat digulir cepat.
 - **Data APOD** — diambil langsung dari browser pengunjung melalui REST API NASA Science, bukan dari server perantara. Tidak ada gambar APOD yang disimpan di repo ini.
 - **Penanganan tanggal** — tanggal kosong di arsip dicari sampai ±3 hari dan ditandai "tanggal terdekat"; 29 Februari di tahun bukan kabisat memakai 28 Februari; ulang tahun yang belum tiba menampilkan tanggal kapan bisa kembali.
@@ -113,7 +113,7 @@ public/
 - **Tipografi** — Familjen Grotesk untuk seluruh teks situs lewat Astro Fonts API; font diunduh saat build dan di-host sendiri, tanpa request ke Google saat situs dibuka.
 - **Aksesibilitas & gerak** — skip link, landmark, label ARIA, dialog native, fokus yang dikembalikan, live region, dan tombol jeda di halaman utama yang menghentikan video latar serta animasi twinkle. `prefers-reduced-motion: reduce` menghormati preferensi pengguna sejak awal; di halaman perjalanan preferensi ini mengganti kereta 3D dengan daftar kartu foto.
 - **Grain & latar** — grain memakai tekstur `public/brand/grain.webp` dan dapat diatur lewat token CSS `--grain-opacity` dan `--grain-size` di `src/styles/global.css`.
-- **Transisi halaman** — warp canvas di `src/scripts/warp.ts` diakhiri fade ke gelap, lalu halaman tujuan fade-in lewat `.page-veil`. Listener `pageshow` membersihkan canvas saat halaman dipulihkan dari back/forward cache.
+- **Transisi halaman** — warp canvas di `src/scripts/warp.ts` tetap berjalan selama halaman tujuan dimuat, lalu browser melakukan crossfade antar halaman lewat `@view-transition`. Di halaman perjalanan, bintangnya terus melaju di belakang kartu sampai kereta 3D siap. "Ganti tanggal" memutar warp yang sama dengan arah terbalik. Listener `pageshow` membersihkan canvas saat halaman dipulihkan dari back/forward cache.
 
 ## Status & deploy
 
