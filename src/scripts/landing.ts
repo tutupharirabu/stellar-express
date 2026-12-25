@@ -3,7 +3,7 @@ import flatpickr from 'flatpickr';
 import { Indonesian } from 'flatpickr/dist/l10n/id.js';
 import { todayIso } from '../lib/apod';
 import { currentLang, routes, strings } from '../i18n';
-import { warpJump } from './warp';
+import { warpArrive, warpJump } from './warp';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const lang = currentLang();
@@ -40,6 +40,24 @@ if (matchMedia('(pointer: coarse)').matches) {
   input.inputMode = 'none';
   $('lahir-hint').textContent = t.touchHint;
 }
+// Back from the journey: its warp goes on over the page until the hero can be shown (3 s at most).
+// The class is set by the inline script in Landing.astro.
+const root = document.documentElement;
+if (root.classList.contains('arriving')) {
+  const endStars = warpArrive(true, true);
+  const wait = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
+  const poster = new Image();
+  poster.src = document.querySelector<HTMLVideoElement>('.hero-sky video')?.poster ?? '';
+  const hero = Promise.allSettled([
+    poster.decode(), $<HTMLImageElement>('hero-img').decode(), document.fonts.ready,
+    wait(300), // the browser's own page crossfade ends first
+  ]);
+  void Promise.race([hero, wait(3000)]).then(() => {
+    endStars();
+    root.classList.remove('arriving');
+  });
+}
+
 // Fetch the 3D scene while the date is being filled in, so the journey can start right after the warp.
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
   input.addEventListener('focus', () => { import('./train3d').catch(() => {}); }, { once: true });

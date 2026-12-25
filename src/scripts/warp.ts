@@ -15,14 +15,14 @@ addEventListener('pageshow', (e) => {
 
 /**
  * Star-Wars-style jump: stream the stars, then run `land` (navigate) while they keep moving.
- * `reverse` plays the way back: the stars recede into the distance and calm down.
+ * `reverse` plays the way back: the stars recede into the distance.
  */
 export function warpJump(land: () => void, reverse = false) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
     land();
     return;
   }
-  stream(reverse ? 'home' : 'leave', land);
+  stream('leave', reverse, land);
 }
 
 const FADE = 1100; // same as `.warp.cover` in global.css
@@ -34,12 +34,12 @@ const block = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
 
 /**
  * Stars while the page gets ready. `jumped`: hold the warp that brought the visitor here at full speed, over the page.
- * Otherwise the stars only drift behind the tickets.
+ * Otherwise the stars only drift behind the tickets. `reverse` as in `warpJump`.
  * Returns the function that fades them out.
  */
-export function warpArrive(jumped: boolean) {
+export function warpArrive(jumped: boolean, reverse = false) {
   slowFrom = 0;
-  stream(jumped ? 'arrive' : 'drift');
+  stream(jumped ? 'arrive' : 'drift', reverse);
   const seq = warpSeq;
   if (jumped) for (const type of SCROLL) addEventListener(type, block, { capture: true, passive: false });
   return () => {
@@ -55,8 +55,7 @@ export function warpArrive(jumped: boolean) {
   };
 }
 
-function stream(mode: 'leave' | 'home' | 'arrive' | 'drift', land?: () => void) {
-  const reverse = mode === 'home';
+function stream(mode: 'leave' | 'arrive' | 'drift', reverse: boolean, land?: () => void) {
   // A newer jump supersedes the one in flight.
   const seq = ++warpSeq;
   let canvas = warpCanvas;
@@ -114,8 +113,8 @@ function stream(mode: 'leave' | 'home' | 'arrive' | 'drift', land?: () => void) 
     last = now;
     const ramp = Math.min(1, (now - start) / RAMP);
     const brake = slowFrom ? Math.min(1, Math.max(0, now - slowFrom) / FADE) : 0;
-    // Leaving speeds up, home slows down, an arrival holds its speed until the page is ready.
-    const launch = mode === 'leave' ? ramp : mode === 'home' ? 1 - 0.7 * ramp : mode === 'arrive' ? 1 - 0.7 * brake : 0.3;
+    // Leaving speeds up, an arrival holds its speed until the page is ready.
+    const launch = mode === 'leave' ? ramp : mode === 'arrive' ? 1 - 0.7 * brake : 0.3;
     const speed = 0.3 + 17 * launch * launch;
     ctx.fillStyle = '#03040d';
     ctx.fillRect(0, 0, w, h);

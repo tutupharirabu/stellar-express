@@ -55,6 +55,16 @@ const DEMO = [
 const demoImg = (url: string, w: number) => `${url.replace('/content/dam/', '/dynamicimage/assets/')}?w=${w}&fit=clip`;
 const demoSet = (url: string) => `${demoImg(url, 640)} 640w, ${demoImg(url, 1280)} 1280w`;
 ---
+{/* Coming back by warp: hide the page before its first paint; landing.ts reveals it. The timeout covers a script that never loads. */}
+<script is:inline define:vars={{ from: r.journey }}>
+  const root = document.documentElement;
+  if (document.referrer.split('?')[0] === location.origin + from && !location.search
+    && performance.getEntriesByType('navigation')[0]?.type === 'navigate'
+    && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    root.classList.add('arriving');
+    setTimeout(() => root.classList.remove('arriving'), 5000);
+  }
+</script>
 <main id="main" class="hero-stack">
   <div class="hero-sky" aria-hidden="true">
     <video muted loop playsinline preload="metadata" poster="/brand/ascii-hero-poster.webp">

@@ -79,9 +79,12 @@ a { color: var(--accent); text-decoration-thickness: .09em; text-underline-offse
 .warp.behind { z-index: 0; } /* a reload: under the tickets, over the empty sky */
 .warp.cover { transition: opacity 1100ms cubic-bezier(.45, 0, .55, 1); } /* after a jump: over the page until it has loaded, then a slow dissolve */
 .warp.cover.on { pointer-events: auto; touch-action: none; }
-/* the train comes out of the warp first, then the tickets and controls */
-:is(.strip, .results-head-wrap, .rail) { transition: opacity 600ms ease 500ms; }
-.arriving :is(.strip, .results-head-wrap, .rail) { opacity: 0; transition: none; }
+/* the scene comes out of the warp first, then the text and controls */
+:is(.strip, .results-head-wrap, .rail, .hero, .demo-band) { transition: opacity 600ms ease 500ms; }
+.arriving :is(.strip, .results-head-wrap, .rail, .hero, .demo-band) { opacity: 0; transition: none; }
+.arriving::before { content: ""; position: fixed; inset: 0; z-index: 8; background: #03040d; } /* until the stars are drawn */
+.hero-sky video { transition: scale 1800ms cubic-bezier(.2, .6, .2, 1); }
+.arriving .hero-sky video { scale: 1.14; transition: none; } /* the way home pulls back, like its stars */
 /* pages crossfade into each other; browsers without support simply switch */
 @view-transition { navigation: auto; }
 .hero-stack { position: relative; z-index: 1; isolation: isolate; overflow: clip; background: radial-gradient(60% 90% at 88% 0%, rgb(88 70 190 / .3), transparent 70%), var(--bg); }
@@ -112,8 +115,8 @@ a { color: var(--accent); text-decoration-thickness: .09em; text-underline-offse
 #results { position: relative; z-index: 1; }
 
 /* chamfered panel: gold-to-violet hairline edge, near-opaque body */
-:is(form, .ticket, .results-head) { position: relative; isolation: isolate; background: var(--edge); clip-path: var(--chamfer); }
-:is(form, .ticket, .results-head)::before { content: ""; position: absolute; inset: 1px; z-index: -1; background: var(--panel); clip-path: var(--chamfer); }
+:is(form, .ticket, .results-head, .demo-arrow) { position: relative; isolation: isolate; background: var(--edge); clip-path: var(--chamfer); }
+:is(form, .ticket, .results-head, .demo-arrow)::before { content: ""; position: absolute; inset: 1px; z-index: -1; background: var(--panel); clip-path: var(--chamfer); }
 
 /* ---------- buttons ---------- */
 .btn { font: 500 var(--text-caption) var(--font-mono); letter-spacing: var(--track-label); text-transform: uppercase; color: #0A0C16; background: linear-gradient(180deg, #FFDB8C, var(--accent) 55%, #F0B955); border: 0; border-radius: 0; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); padding-inline: 1.5rem; min-height: 3rem; cursor: pointer;
@@ -230,10 +233,10 @@ a { color: var(--accent); text-decoration-thickness: .09em; text-underline-offse
 .demo-head h2 { font-weight: 500; font-size: var(--text-section); line-height: 1.1; letter-spacing: -.03em; margin-block-end: var(--s3); max-width: 16em; text-wrap: balance; }
 .demo-lede { color: var(--text-secondary); font-size: var(--text-lede); max-width: 48ch; }
 .demo-controls { display: flex; gap: var(--s2); flex-shrink: 0; }
-.demo-arrow { inline-size: var(--hit); block-size: var(--hit); border: 0; background: var(--edge); color: var(--accent); font: 500 var(--text-title)/1 var(--font-display); cursor: pointer; clip-path: var(--chamfer); transition: filter 150ms var(--ease-out), opacity 150ms; }
+.demo-arrow { inline-size: var(--hit); block-size: var(--hit); border: 0; background: var(--edge), var(--surface); color: var(--accent); font: 500 var(--text-title)/1 var(--font-display); cursor: pointer; clip-path: var(--chamfer); transition: filter 150ms var(--ease-out), color 150ms; }
 @media (hover: hover) { .demo-arrow:hover:not(:disabled) { filter: brightness(1.25); } }
-.demo-arrow:disabled { opacity: .3; cursor: default; }
-.demo-arrow:focus-visible { clip-path: none; outline: 2px solid var(--accent); outline-offset: 3px; } /* clip-path would cut the focus ring */
+.demo-arrow:disabled { --edge: linear-gradient(var(--gold-dim), var(--gold-dim)); color: var(--border-control); cursor: default; } /* dimmed by color: opacity would let the video through */
+.demo-arrow:focus-visible { clip-path: none; background: var(--surface); outline: 2px solid var(--accent); outline-offset: 3px; } /* clip-path would cut the focus ring */
 .demo-rail { display: flex; gap: var(--s4); margin: 0; padding: 0; list-style: none; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .demo-rail::-webkit-scrollbar { display: none; }
 .demo-item { flex: 0 0 min(21rem, 78vw); scroll-snap-align: start; }
