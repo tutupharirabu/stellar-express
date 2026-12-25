@@ -1,8 +1,9 @@
 // ---------- geometry builders ----------
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   BODY_BOTTOM, BODY_DEPTH, BODY_SHOULDER, COACH_PITCH, CROWN, FRAME_W,
-  MARGIN, PER_COACH, ROOF_RISE, SPACING,
+  MARGIN, PER_COACH, SPACING,
 } from './constants';
 
 function roundedRect(w: number, h: number, r: number, Ctor: typeof THREE.Shape | typeof THREE.Path, reverse = false) {
@@ -40,27 +41,36 @@ export function frameGeometry(
   const shape = roundedRect(outerW, outerH, rOuter, THREE.Shape);
   shape.holes.push(roundedRect(innerW, innerH, rInner, THREE.Path, true));
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth, bevelEnabled: true, bevelSize: 0.009, bevelThickness: 0.009, bevelSegments: 1, curveSegments: 5,
+    depth, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2, curveSegments: 6,
   });
   geo.translate(0, 0, baseZ);
   return geo;
 }
 
-/** Streamlined coach cross-section extruded along X; the visible side sits at z = 0. */
-export function coachGeometry(len: number) {
+/**
+ * Coach cross-section extruded along X, centred on x = 0; the visible side sits at z = 0.
+ * `grow` inflates it outward (roof ribs, end caps); `bottom` cuts it off higher up.
+ */
+export function shellGeometry(len: number, grow = 0, bottom = BODY_BOTTOM - grow) {
   const s = new THREE.Shape();
-  const r = 0.14;
-  s.moveTo(0, BODY_BOTTOM + r);
-  s.quadraticCurveTo(0, BODY_BOTTOM, r, BODY_BOTTOM);
-  s.lineTo(BODY_DEPTH - r, BODY_BOTTOM);
-  s.quadraticCurveTo(BODY_DEPTH, BODY_BOTTOM, BODY_DEPTH, BODY_BOTTOM + r);
-  s.lineTo(BODY_DEPTH, BODY_SHOULDER);
-  s.bezierCurveTo(BODY_DEPTH, BODY_SHOULDER + ROOF_RISE, BODY_DEPTH * 0.76, CROWN, BODY_DEPTH * 0.5, CROWN);
-  s.bezierCurveTo(BODY_DEPTH * 0.24, CROWN, 0, BODY_SHOULDER + ROOF_RISE, 0, BODY_SHOULDER);
+  const a = -grow;
+  const b = BODY_DEPTH + grow;
+  const top = CROWN + grow;
+  const r = 0.1;
+  s.moveTo(a, bottom + r);
+  s.quadraticCurveTo(a, bottom, a + r, bottom);
+  s.lineTo(b - r, bottom);
+  s.quadraticCurveTo(b, bottom, b, bottom + r);
+  s.lineTo(b, BODY_SHOULDER);
+  s.bezierCurveTo(b, BODY_SHOULDER + 0.3, b - 0.24, top - 0.05, b - 0.62, top - 0.02);
+  s.quadraticCurveTo(BODY_DEPTH / 2, top + 0.03, a + 0.62, top - 0.02);
+  s.bezierCurveTo(a + 0.24, top - 0.05, a, BODY_SHOULDER + 0.3, a, BODY_SHOULDER);
   s.closePath();
-  const geo = new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false, curveSegments: 12 });
-  geo.rotateY(Math.PI / 2); // shape x → -Z (body depth), extrusion z → +X (length)
-  geo.translate(-len / 2, 0, 0);
+  const flat = new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false, curveSegments: 10 });
+  flat.rotateY(Math.PI / 2); // shape x → -Z (body depth), extrusion z → +X (length)
+  flat.translate(-len / 2, 0, 0);
+  const geo = toCreasedNormals(flat, 0.5); // smooth roof, crisp end caps
+  if (geo !== flat) flat.dispose();
   return geo;
 }
 

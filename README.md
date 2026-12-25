@@ -91,7 +91,8 @@ src/
 │   ├── motion.ts               kontrol jeda/lanjutkan gerak
 │   ├── warp.ts                 transisi warp antar halaman
 │   ├── train3d.ts              adegan kereta 3D (Three.js)
-│   └── train3d/                konstanta, geometri, tekstur, passer langit
+│   └── train3d/                lokomotif, gerbong, rel, langit, benda langit,
+│                               material, geometri, shader noise
 └── styles/global.css           token desain dan seluruh komponen
 public/
 ├── favicon.png
@@ -107,7 +108,7 @@ public/
 - **Penanganan tanggal** — tanggal kosong di arsip dicari sampai ±3 hari dan ditandai "tanggal terdekat"; 29 Februari di tahun bukan kabisat memakai 28 Februari; ulang tahun yang belum tiba menampilkan tanggal kapan bisa kembali.
 - **Bahasa** — semua teks UI ada di `src/i18n.ts`. Judul dan ringkasan APOD tetap berbahasa Inggris dan diberi atribut `lang="en"`.
 - **Tipografi** — Familjen Grotesk untuk seluruh teks situs lewat Astro Fonts API; font diunduh saat build dan di-host sendiri, tanpa request ke Google saat situs dibuka.
-- **Aksesibilitas & gerak** — skip link, landmark, label ARIA, dialog native, fokus yang dikembalikan, live region, dan tombol "Jeda gerak" yang menghentikan video latar, animasi twinkle, serta loop kereta 3D. `prefers-reduced-motion: reduce` menghormati preferensi pengguna sejak awal.
+- **Aksesibilitas & gerak** — skip link, landmark, label ARIA, dialog native, fokus yang dikembalikan, live region, dan tombol jeda di halaman utama yang menghentikan video latar serta animasi twinkle. `prefers-reduced-motion: reduce` menghormati preferensi pengguna sejak awal; di halaman perjalanan preferensi ini mengganti kereta 3D dengan daftar kartu foto.
 - **Grain & latar** — grain memakai tekstur `public/brand/grain.webp` dan dapat diatur lewat token CSS `--grain-opacity` dan `--grain-size` di `src/styles/global.css`.
 - **Transisi halaman** — warp canvas di `src/scripts/warp.ts` diakhiri fade ke gelap, lalu halaman tujuan fade-in lewat `.page-veil`. Listener `pageshow` membersihkan canvas saat halaman dipulihkan dari back/forward cache.
 

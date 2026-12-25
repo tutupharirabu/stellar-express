@@ -399,7 +399,6 @@ async function ensureTrain() {
       fallbackToFlat();
     }, { once: true });
     applyTrainWindows();
-    train.setPaused(document.documentElement.classList.contains('motion-paused'));
     ensureObserver();
     requestAnimationFrame(() => { updateTrainVisibility(); syncTrain(true); });
   } catch {
@@ -662,7 +661,6 @@ headActions?.addEventListener('click', (e) => {
   if (!resultsHead?.classList.contains('menu-open')) return;
   const target = e.target as HTMLElement;
   if (target.closest('#share')) setHeadMenu(false);
-  else if (target.closest('.motion-toggle')) setHeadMenu(false, true);
   else if (target.closest('a')) setHeadMenu(false);
 });
 
@@ -772,10 +770,6 @@ addEventListener('touchmove', (e) => {
 
 addEventListener('touchend', () => { touchStart = null; }, { passive: true });
 addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
-
-addEventListener('motionchange', (e) => {
-  train?.setPaused(!!(e as CustomEvent<{ paused: boolean }>).detail?.paused);
-});
 
 document.querySelectorAll<HTMLAnchorElement>('[data-lang-link]').forEach((link) => {
   const target = link.dataset.langLink;
