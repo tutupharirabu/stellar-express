@@ -24,7 +24,7 @@ src/
 ├── scripts/                    perilaku halaman dan adegan 3D, lihat Penempatan
 └── styles/global.css           token desain dan seluruh komponen
 public/brand/                   seal, wordmark, ornamen, grain, video loop ASCII
-docs/perjalanan.webp            gambar README, tidak ikut ke situs
+docs/                           gambar README, tidak ikut ke situs
 scripts/check-design.mjs        pemeriksaan `npm run check`
 design/themes/stellar-express/  DESIGN.md dan tokens.json
 .agents/                        rules/ dan steering/
