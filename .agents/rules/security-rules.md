@@ -10,7 +10,7 @@ Situs ini statis: tidak ada server, akun, atau database. Risikonya ada di data l
 ## Rahasia dan env
 
 - Semua variabel `PUBLIC_*` tertanam di file JavaScript yang bisa dibaca siapa pun. Jangan pernah menaruh API key atau token di sana.
-- `.env` tidak di-commit. Variabel baru didokumentasikan di `.env.example` dan tabel env `README.md`.
+- `.env` tidak di-commit. Variabel baru didokumentasikan di `.env.example` dan tabel env `tech.md`.
 - Jangan menulis kredensial, path lokal, atau data pribadi baru ke dokumen, commit, atau screenshot di repo.
 
 ## Data APOD (data luar)

@@ -68,6 +68,8 @@ Aturan keamanan tidak kalah oleh preferensi gaya. Kalau kode dan dokumen berbeda
 - Verifikasi sesuai `tech.md` §Verifikasi sudah dijalankan setelah edit terakhir.
 - Tidak ada file sementara, server uji yang masih hidup, atau perubahan di luar scope.
 - Dokumen yang terdampak ikut diperbarui: token atau komponen → `DESIGN.md` dan `tokens.json`; kontrak modul → `structure.md`; perintah, env, atau deploy → `tech.md`; fitur yang terlihat pengunjung → `README.md`.
+- `README.md` ditulis untuk pengunjung, bukan pengembang: tanpa stack, perintah, env, atau struktur kode. Gambarnya hanya menampilkan foto buatan NASA, bukan foto bertanda ©.
+  <!-- 2026-12-26: "perbaiki readme nya untuk marketing bukan untuk hal yang teknis pengembangan" -->
 
 ## Laporan akhir
 

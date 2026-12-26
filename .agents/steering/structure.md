@@ -4,7 +4,40 @@ inclusion: always
 
 # Stellar Express — Structure
 
-Pohon direktori ada di `README.md` §Struktur proyek. File ini menjelaskan di mana kode baru diletakkan dan kontrak yang harus dijaga.
+File ini menjelaskan isi repo, di mana kode baru diletakkan, dan kontrak yang harus dijaga.
+
+## Pohon direktori
+
+```text
+src/
+├── pages/                      index dan perjalanan (ID), en/ untuk versi Inggris
+├── layouts/Base.astro          <head>, font, skip link
+├── components/
+│   ├── Landing.astro           hero, form tanggal, galeri contoh
+│   ├── Journey.astro           kereta 3D, strip tahun, kartu, dialog, berbagi
+│   ├── Footer.astro            catatan APOD dan kredit
+│   ├── HeaderControls.astro    pemilih bahasa, jeda gerak, menu kontak
+│   ├── Avatar.astro            avatar di tombol dan menu kontak
+│   └── MotionIcon.astro        ikon jeda/lanjutkan
+├── i18n.ts                     teks ID/EN, rute, nama bulan
+├── lib/apod.ts                 hitung tanggal, ambil APOD, normalisasi, cache
+├── scripts/                    perilaku halaman dan adegan 3D, lihat Penempatan
+└── styles/global.css           token desain dan seluruh komponen
+public/brand/                   seal, wordmark, ornamen, grain, video loop ASCII
+docs/perjalanan.webp            gambar README, tidak ikut ke situs
+scripts/check-design.mjs        pemeriksaan `npm run check`
+design/themes/stellar-express/  DESIGN.md dan tokens.json
+.agents/                        rules/ dan steering/
+```
+
+## Alur data APOD
+
+1. `birthdays()` menghitung tanggal ulang tahun dari tahun lahir sampai tahun berjalan.
+2. Browser pengunjung meminta tiap tanggal ke NASA Science REST API, `/wp-json/wp/v2/apod-basic/YYMMDD`. Tidak ada server perantara.
+3. `normalize()` mengubah respons menjadi `Apod`, lalu hasilnya disimpan di `localStorage`.
+4. Foto dimuat lewat transformasi gambar NASA (`dynamicimage/assets?w=…`) supaya ringan. Repo dan situs tidak menyimpan salinan foto APOD.
+
+Three.js mulai diunduh saat kolom tanggal di beranda diisi. Di daftar kartu, foto tidak memakai lazy-loading supaya semua tahun tetap tampil saat digulir cepat.
 
 ## Penempatan
 

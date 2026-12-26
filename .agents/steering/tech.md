@@ -30,7 +30,15 @@ Port bawaan 4321. Pakai `--port` kalau terpakai project lain, dan jangan mematik
 
 ## Env
 
-Daftar dan artinya ada di `README.md` §Variabel lingkungan; contohnya di `.env.example`. Nilainya tertanam saat build: setelah diubah, dev server perlu di-restart dan situs live perlu build baru. Nilai produksi diatur di Cloudflare Pages.
+Semuanya opsional saat pengembangan lokal. Salin `.env.example` menjadi `.env`.
+
+| Variabel | Arti |
+|---|---|
+| `PUBLIC_SHARE_TITLE`, `PUBLIC_SHARE_TEXT` | Judul dan teks berbagi untuk halaman Indonesia |
+| `PUBLIC_SHARE_TITLE_EN`, `PUBLIC_SHARE_TEXT_EN` | Judul dan teks berbagi untuk halaman Inggris |
+| `PUBLIC_SITE_URL` | Alamat publik tanpa `/` di akhir. Wajib di produksi: tanpa ini canonical, hreflang, `og:url`, dan `og:image` tidak dikeluarkan, jadi tautan yang dibagikan tidak punya gambar pratinjau |
+
+Nilainya tertanam saat build: setelah diubah, dev server perlu di-restart. Nilai produksi diatur di Cloudflare Pages dan baru terlihat setelah deploy ulang (Deployments → Retry deployment).
 
 ## Verifikasi
 

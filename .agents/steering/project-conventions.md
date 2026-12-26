@@ -13,7 +13,7 @@ Pengunjung mengisi tanggal lahir, lalu menaiki kereta malam yang tiap jendela ge
 | Beranda | `/` | `/en/` | Memperkenalkan ide dan meminta tanggal lahir |
 | Perjalanan | `/perjalanan/` | `/en/perjalanan/` | Menampilkan ulang tahun `?lahir=YYYY-MM-DD` |
 
-Daftar fitur, cara kerja, dan pohon direktori ada di `README.md`.
+`README.md` adalah halaman promosi untuk calon pengunjung. Pohon direktori dan alur data ada di `structure.md`; perintah, env, dan deploy ada di `tech.md`.
 
 ## Istilah
 
@@ -52,7 +52,7 @@ Nilai berikut ditulis di beberapa tempat. Mengubah satu saja menimbulkan bug yan
 | Batas tampilan HP perjalanan 820px | `global.css` (dua `@media`), `app.ts` (`coarseSnap`, `sizes`), `train3d.ts` (`computeFraming`, `loadTexture`) |
 | Tahun lahir paling awal 1900 | `landing.ts` (`minDate`, `parseBirth`), `app.ts` (`enter`), `i18n.ts` (`invalidOld`, dua bahasa) |
 | Awal arsip 16 Juni 1995 | `ARCHIVE_START` di `apod.ts`, enam teks di `i18n.ts` |
-| Contoh lahir 14 Maret 1995 | `Landing.astro` (`DEMO` dan `demo-cta`), `i18n.ts` (`eyebrow`, `heroCap`, dua bahasa) |
+| Contoh lahir 14 Maret 1995 | `Landing.astro` (`DEMO` dan `demo-cta`), `i18n.ts` (`eyebrow`, `heroCap`, dua bahasa), `README.md` |
 | Warna latar `#070A15` | `--bg` di `global.css`, `theme-color` di `Base.astro` |
 | Email kontak | Tiga tempat di `HeaderControls.astro` |
 | Key `se:lang` | `home-menu.ts`, script inline `HeaderControls.astro` |
