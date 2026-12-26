@@ -1,4 +1,4 @@
-// Localized UI copy, routes and month abbreviations for Indonesian and English.
+// Localized UI copy, routes and month names for Indonesian and English.
 export type Lang = 'id' | 'en';
 
 export const routes: Record<Lang, { home: string; journey: string }> = {
@@ -7,8 +7,8 @@ export const routes: Record<Lang, { home: string; journey: string }> = {
 };
 
 export const MONTHS: Record<Lang, string[]> = {
-  id: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
-  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  id: ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
 };
 
 const id = {
@@ -54,7 +54,7 @@ const id = {
     placeholder: 'DD-MM-YYYY',
     submit: 'Lihat langitku',
     heroAlt: 'Nebula Jiwa (W5), dengan gas oranye dan biru yang berpendar di antara bintang-bintang',
-    heroCap: 'Contoh — 14 Mar 2023, umur 28',
+    heroCap: 'Contoh — 14\u00A0Maret\u00A02023, umur 28',
   },
   demo: {
     eyebrow: 'Contoh perjalanan — lahir 14 Maret 1995',
@@ -179,7 +179,7 @@ const en: typeof id = {
     placeholder: 'DD-MM-YYYY',
     submit: 'Start the ride',
     heroAlt: 'The Soul Nebula (W5): glowing orange and blue threads of gas among the stars',
-    heroCap: 'Sample — 14 Mar 2023, age 28',
+    heroCap: 'Sample — 14\u00A0March\u00A02023, age 28',
   },
   demo: {
     eyebrow: 'Demo — birthday 14 March 1995',

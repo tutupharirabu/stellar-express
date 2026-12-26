@@ -217,9 +217,9 @@ A new chamfered panel joins the `:is(form, .ticket, .results-head, .demo-arrow)`
   <!-- 2026-12-17: "jendela ini tuh nge refer ke jendela gerbong yak jnangan jendel jendela doang" -->
 - Buttons name the result: "Lihat langitku", "Ganti tanggal", "Buka detail".
 - APOD titles and excerpts are quoted as published, with their credit.
-- **Dates in sentences spell the month out ("16 Juni 1995"); tight labels shorten it ("14 Mar 2023").**
-  Why: the full date reads complete, and a label has no room for it.
-  <!-- 2026-12-17: "16 Juni 1995 dong biar lengkap" -->
+- **Dates always spell the month out, in sentences and labels alike ("16 Juni 1995", "14 March 2023").** Where the row is too narrow, the text wraps to a second line.
+  Why: the full date reads complete.
+  <!-- 2026-12-17: "16 Juni 1995 dong biar lengkap"; 2026-12-26: "penulisan tanggal ini kalau bisa full ya, tapi kalau tidak memungkinkan dilipat saja tidak masalah" -->
 
 ## 10. Known deviations
 
