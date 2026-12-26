@@ -47,6 +47,7 @@ Butuh **Node 22.23 atau lebih baru**.
 ```sh
 npm install
 npm run dev       # server pengembangan, http://localhost:4321
+npm run check     # cek aturan desain: token, ukuran font, teks UI
 npm run build     # hasil statis ke dist/
 npm run preview   # lihat hasil build
 ```
@@ -84,7 +85,9 @@ src/
 │   ├── Landing.astro           hero, form tanggal, galeri demo, catatan
 │   ├── Journey.astro           kereta 3D, strip tahun, kartu, dialog, berbagi
 │   ├── Footer.astro            catatan APOD dan kredit
-│   └── HeaderControls.astro    pemilih bahasa, jeda gerak, menu kontak
+│   ├── HeaderControls.astro    pemilih bahasa, jeda gerak, menu kontak
+│   ├── Avatar.astro            avatar di tombol dan menu kontak
+│   └── MotionIcon.astro        ikon jeda/lanjutkan
 ├── i18n.ts                     kamus ID/EN, rute, nama bulan
 ├── lib/apod.ts                 hitung tanggal, ambil APOD, normalisasi, cache
 ├── scripts/
@@ -103,12 +106,18 @@ public/
 ├── favicon.png
 └── brand/                      seal, wordmark, emblem, ornamen, grain,
                                 video loop ASCII hero & footer
+scripts/check-design.mjs        pemeriksaan `npm run check`
+design/themes/stellar-express/  DESIGN.md (design system) dan tokens.json
+.agents/
+├── rules/                      aturan kerja, desain, dan keamanan untuk agent
+└── steering/                   konvensi, struktur, dan teknologi proyek
+AGENTS.md                       pintu masuk untuk agent
 ```
 
 ## Catatan teknis
 
-- **Kereta 3D** — Three.js diimpor dinamis: diunduh saat kolom tanggal mulai diisi, dipakai di halaman perjalanan. Adegannya dibangun bertahap dan shader dikompilasi di latar belakang supaya halaman tidak membeku. Satu gerbong berisi beberapa jendela per tahun; tekstur foto APOD dimuat sekali lalu disimpan selama sesi (tanpa eviksi) agar gulir cepat tidak menampilkan jendela kosong. Objek langit latar (planet, asteroid, dan komet berekor) bergerak ringan selama kereta melaju.
-- **Fallback foto** — tanpa WebGL atau saat gerak dijeda, perjalanan dirender sebagai daftar kartu biasa. Foto tidak memakai lazy-loading agar seluruh ulang tahun tetap tampil saat digulir cepat.
+- **Kereta 3D** — Three.js diimpor dinamis: diunduh saat kolom tanggal mulai diisi, dipakai di halaman perjalanan. Adegannya dibangun bertahap dan shader dikompilasi di latar belakang supaya halaman tidak membeku. Satu gerbong berisi beberapa jendela per tahun; tekstur foto APOD dimuat sekali lalu disimpan selama halaman perjalanan terbuka agar gulir cepat tidak menampilkan jendela kosong. Objek langit latar (planet, asteroid, dan komet berekor) bergerak ringan selama kereta melaju.
+- **Fallback foto** — tanpa WebGL atau dengan `prefers-reduced-motion`, perjalanan dirender sebagai daftar kartu biasa. Foto tidak memakai lazy-loading agar seluruh ulang tahun tetap tampil saat digulir cepat.
 - **Data APOD** — diambil langsung dari browser pengunjung melalui REST API NASA Science, bukan dari server perantara. Tidak ada gambar APOD yang disimpan di repo ini.
 - **Penanganan tanggal** — tanggal kosong di arsip dicari sampai ±3 hari dan ditandai "tanggal terdekat"; 29 Februari di tahun bukan kabisat memakai 28 Februari; ulang tahun yang belum tiba menampilkan tanggal kapan bisa kembali.
 - **Bahasa** — semua teks UI ada di `src/i18n.ts`. Judul dan ringkasan APOD tetap berbahasa Inggris dan diberi atribut `lang="en"`.
@@ -120,9 +129,11 @@ public/
 
 ## Status & deploy
 
-Status: **live di situs OpenBot** (versi Astro, menggantikan prototype lama; aktif sampai 13 Jan 2027).
+Situs live: **[stellarexpress.irfanzharauri.com](https://stellarexpress.irfanzharauri.com/)**, di-host di Cloudflare Pages (project `stellar-express`).
 
-Untuk memperbarui situs: jalankan `npm run build`, salin `dist/` ke `OpenBot/Shared/web-prototype/projects/langit-ultah/site-astro/`, lalu replace situs dengan persetujuan Irfan. Cadangan versi lama ada di `archive/`.
+Setiap push ke `main` otomatis dibangun dan tayang, tanpa staging. Jalankan `npm run check` dan `npm run build` sebelum push, lalu cek situs live setelah deploy selesai.
+
+Variabel `PUBLIC_*` untuk produksi diatur di Cloudflare Pages. Nilainya tertanam saat build, jadi perubahan baru terlihat setelah deploy ulang (**Deployments → Retry deployment**).
 
 ## Kredit & lisensi
 
