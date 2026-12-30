@@ -736,14 +736,17 @@ toTop.addEventListener('click', () => {
 // Desktop: one wheel gesture glides smoothly to the previous/next year.
 const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
 const coarseSnap = matchMedia('(max-width: 820px) and (pointer: coarse)');
-function pageTargets(): number[] {
+function pageTargets(dir: number): number[] {
   if (!ctx) return [0];
   const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockStart) || 0;
   const list = [0];
+  // Leaving the top goes straight to the second year: the first is already on screen. A running glide keeps its target.
+  let skip = dir > 0 && (scrollY <= 6 || stepIdx >= 0);
   for (const li of rail.querySelectorAll<HTMLElement>('.entry')) {
     if (li.getClientRects().length === 0) continue; // the pre-archive note is hidden on narrow screens
     const top = Math.round(li.getBoundingClientRect().top + scrollY - pad);
-    list.push(top);
+    if (!skip) list.push(top);
+    if (li.dataset.year) skip = false;
     // A ticket taller than the viewport also stops with its bottom in view, so it is read in full before the next year.
     const card = li.querySelector<HTMLElement>('.ticket') ?? li;
     const bottom = Math.ceil(card.getBoundingClientRect().bottom + scrollY - innerHeight);
@@ -783,7 +786,7 @@ function onWheel(e: WheelEvent) {
   if (foot && scrollY > foot.getBoundingClientRect().top + scrollY + 2) return; // footer scrolls freely
   const dir = Math.sign(e.deltaY);
   if (!dir) return;
-  const to = nextTarget(dir, scrollY, pageTargets());
+  const to = nextTarget(dir, scrollY, pageTargets(dir));
   if (to == null) return; // no next snap point: native
   e.preventDefault();
   if (performance.now() < pageLock) return; // a touch glide is still running
@@ -830,7 +833,8 @@ function onTouchMove(e: TouchEvent) {
   if (Math.abs(dy) < TOUCH_SLOP || Math.abs(dx) > Math.abs(dy)) return;
   const footTop = footerStart();
   if (footTop != null && scrollY > footTop + 2) { touchCancelled = true; return; } // footer reads freely
-  const to = nextTarget(dy > 0 ? 1 : -1, scrollY, pageTargets());
+  const dir = dy > 0 ? 1 : -1;
+  const to = nextTarget(dir, scrollY, pageTargets(dir));
   if (to == null) { touchCancelled = true; return; } // top/bottom: let native scroll
   e.preventDefault();
   touchHandled = true;
