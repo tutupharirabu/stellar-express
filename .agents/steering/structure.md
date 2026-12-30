@@ -48,6 +48,8 @@ Three.js mulai diunduh saat kolom tanggal di beranda diisi. Di daftar kartu, fot
 | Tombol di header kedua halaman | `HeaderControls.astro`, dibedakan dengan prop `page` |
 | Perilaku beranda | `landing.ts`; galeri contoh `demo.ts`; menu `home-menu.ts` |
 | Perilaku perjalanan | `app.ts` |
+| Petunjuk "gulir ke bawah" di perjalanan | `scroll-cue.ts` |
+| Panah isometrik pada petunjuk itu | `cue-arrow.ts` |
 | Perpindahan halaman dan Back/Forward | `nav.ts` |
 | Bintang transisi | `warp.ts` |
 | Jeda video latar dan twinkle | `motion.ts` |
@@ -81,7 +83,7 @@ interface Page {
 `applyLang()` di `app.ts` mengambil halaman bahasa lain dan menyalin teksnya elemen demi elemen, sehingga kereta dan posisi scroll tidak berubah.
 
 - Struktur `Journey.astro` harus sama di kedua bahasa. Jangan membuat cabang markup berdasarkan `lang`.
-- Bagian baru di luar daftar `['.skip-link', '#strip', 'h1', '.results-head-wrap', '#to-top', '.foot', '#dlg']` harus ditambahkan ke daftar itu.
+- Bagian baru di luar daftar `['.skip-link', '#strip', 'h1', '.results-head-wrap', '#to-top', '#scroll-cue', '.foot', '#dlg']` harus ditambahkan ke daftar itu.
 - Teks yang diisi script digambar ulang lewat `renderEntry()`, `when()`, `preEntry()`, dan `writeSummary()`.
 - Beranda berganti bahasa dengan memuat halaman biasa; `se:lang` menjaga burger tetap terbuka.
 

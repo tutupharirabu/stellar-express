@@ -72,6 +72,14 @@ const home = routes[lang].home;
 </button>
 <p class="toast" id="share-status" role="status" aria-live="polite"></p>
 
+<div class="scroll-cue" id="scroll-cue" aria-hidden="true">
+  {[0, 1, 2, 3].map(() => (
+    <svg class="cue-chevron" viewBox="0 0 100 20" preserveAspectRatio="none" focusable="false"><polyline points="0,0 50,20 100,0" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" /></svg>
+  ))}
+  <svg class="cue-arrow" viewBox="-54 -132 108 172" focusable="false"></svg>
+  <p>{r.scrollCue}</p>
+</div>
+
 <Footer lang={lang} />
 
 <dialog id="dlg" aria-labelledby="d-title">

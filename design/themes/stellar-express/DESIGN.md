@@ -107,7 +107,7 @@ One family: **Familjen Grotesk**, weights 400 and 500, normal and italic. `font-
 | ≤ 520px | Smaller cut and padding, excerpt clamps to 4 lines (3 at ≤ 360px) |
 | Height ≤ 500px, width ≥ 600px | Landscape phone: two-column hero, compact ticket |
 
-Stacking, low to high: 3D canvas 0 · page sections 1 · year strip 3 · journey header and footer 4 · share menu and header controls 5 · warp 9 · contact menu 20 · back to top 30 · home panel and toast 40 · grain 50 · skip link 100. A new layer takes a place in this list.
+Stacking, low to high: 3D canvas 0 · page sections 1 · year strip 3 · journey header and footer 4 · share menu and header controls 5 · scroll cue 8 · warp 9 · contact menu 20 · back to top 30 · home panel and toast 40 · grain 50 · skip link 100. A new layer takes a place in this list.
 
 ## 6. Components
 
@@ -166,6 +166,7 @@ A new chamfered panel joins the `:is(form, .ticket, .results-head, .demo-arrow)`
   Why: the train always keeps running there. Reduced motion is the way to stop it.
   <!-- 2026-12-17: "di page perjalanan logo ku gausah aja dong"; 2026-12-25: "jangan ada ikon pause ya, ini harus jalan terus" -->
 - Icons are inline SVG with `currentColor`. There is no icon library.
+- `.scroll-cue`: see-through full-screen "scroll down" on the journey, four chevrons and an isometric arrow around one line of copy. The arrow (`.cue-arrow`, `cue-arrow.ts`) uses `--accent`, two mixes of it with `--bg`, and a `--surface` pad. The cue shows once per loaded page, takes no input, ends at the first wheel, tap or key, and is hidden in the card list (`no-3d`).
 
 ## 7. Motion
 
@@ -175,6 +176,9 @@ A new chamfered panel joins the `:is(form, .ticket, .results-head, .demo-arrow)`
 | 150ms | Press (`scale: .96`), hover, menu and dialog exit |
 | 160–200ms | Calendar, back to top, menu enter, language pill |
 | 350ms | Dialog enter, 3D canvas fade |
+| 350ms in, 200ms out | Scroll cue fade: starts 1.6s after the journey is ready, stays 4.5s |
+| 1500ms × 3 | Scroll cue chevrons, lit top to bottom 150ms apart; they rest before 4.5s |
+| 1500ms | Cue arrow loop: falls for 350ms, presses its pad and rebounds until 900ms, rises while turning 180°. 90° Echo blur, at most 8 copies; one still pose with reduced motion |
 | 600ms after 500ms | Text and controls after a warp: the scene comes first |
 | 1100ms | Warp dissolving into the page |
 | 3.2s | Opening camera ride |

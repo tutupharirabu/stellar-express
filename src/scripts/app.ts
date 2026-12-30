@@ -7,6 +7,7 @@ import type { SkyTrain, WindowInfo } from './train3d';
 import { currentLang, routes, strings, type Lang } from '../i18n';
 import { loadPage, replaceUrl, setHead, travel } from './nav';
 import { driftStart } from './warp';
+import { showScrollCue } from './scroll-cue';
 
 let lang = currentLang();
 let trj = strings[lang].journey;
@@ -921,7 +922,7 @@ function applyLang(to: Lang, page: Document) {
   langLinks.forEach((l) => { if (l.dataset.langLink === to) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current'); });
   setLang(to);
   setHead(page);
-  for (const part of ['.skip-link', '#strip', 'h1', '.results-head-wrap', '#to-top', '.foot', '#dlg']) {
+  for (const part of ['.skip-link', '#strip', 'h1', '.results-head-wrap', '#to-top', '#scroll-cue', '.foot', '#dlg']) {
     const el = document.querySelector(part), from = page.querySelector(part);
     if (el && from) translate(el, from);
   }
@@ -995,6 +996,7 @@ export async function enter(jumped: boolean): Promise<void> {
     return;
   }
   await run(preset, jumped);
+  if (ctl === ac) showScrollCue(ac.signal);
 }
 
 export function leave(): void {

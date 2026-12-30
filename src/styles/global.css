@@ -383,6 +383,36 @@ body:has(#results[hidden]) .foot { display: none; } /* the end card must not fla
 .share-ico { flex: none; inline-size: 1rem; block-size: 1rem; }
 .journey-hint { margin-block-start: var(--s1); color: var(--muted); }
 .no-3d .journey-hint { display: none; } /* known before the first paint, so the header never grows */
+/* once per visit: a see-through "scroll down" over the whole screen; it takes no input, so the first swipe reaches the page */
+.scroll-cue { position: fixed; inset: 0; z-index: 8; pointer-events: none; display: none; flex-direction: column; justify-content: space-evenly; align-items: center; padding: max(var(--s4), env(safe-area-inset-top)) max(var(--s4), env(safe-area-inset-right)) max(var(--s4), env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); color: var(--accent); opacity: 0;
+  background: radial-gradient(min(80vw, 30rem) 45% at 50% 50%, color-mix(in srgb, var(--bg) 68%, transparent) 60%, color-mix(in srgb, var(--bg) 24%, transparent)); transition: opacity 200ms var(--ease-out), display 200ms allow-discrete; }
+.scroll-cue.on { display: flex; opacity: 1; transition-duration: 350ms; }
+@starting-style { .scroll-cue.on { opacity: 0; } }
+.no-3d .scroll-cue { display: none; }
+.scroll-cue p { order: 1; font-weight: 500; font-size: var(--text-headline); line-height: 1.2; letter-spacing: -.02em; color: var(--text); text-align: center; text-wrap: balance; }
+/* not keyed on .on, so a cue cut short keeps moving while it fades; 3 runs end within 4.5s (WCAG 2.2.2) */
+.scroll-cue .cue-chevron { inline-size: min(80%, 30rem); block-size: 10dvh; flex: none; overflow: visible; animation: scroll-cue 1500ms var(--ease-out) 3 both; }
+.scroll-cue .cue-chevron:nth-of-type(2) { animation-delay: 150ms; }
+.scroll-cue .cue-chevron:nth-of-type(n+3) { order: 2; animation-delay: 300ms; }
+.scroll-cue .cue-chevron:nth-of-type(4) { animation-delay: 450ms; }
+@keyframes scroll-cue { 0% { opacity: 0; transform: translateY(calc(-1 * var(--s4))); } 20% { opacity: 1; } 60%, 100% { opacity: 0; transform: translateY(var(--s4)); } } /* always downward: the way back up is invisible */
+/* isometric arrow above the copy, drawn by cue-arrow.ts */
+.cue-arrow { order: 1; block-size: 9rem; aspect-ratio: 108 / 172; flex: none; overflow: visible; }
+.cue-arrow path { stroke: var(--bg); stroke-width: 2px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.cue-arrow .cap { fill: var(--accent); }
+.cue-arrow .top { fill: color-mix(in srgb, var(--accent) 74%, var(--bg)); }
+.cue-arrow .side { fill: color-mix(in srgb, var(--accent) 50%, var(--bg)); }
+.cue-arrow .pad-side { fill: var(--surface); stroke: var(--accent); }
+.cue-arrow .pad-top { fill: color-mix(in srgb, var(--accent) 16%, var(--surface)); stroke: var(--accent); }
+.cue-arrow .shade { fill: var(--bg); stroke: none; }
+/* wherever the ticket sits at the bottom, the copy ends just above it: two chevrons share the --below px under it (scroll-cue.ts), the rest shrinks to fit */
+@media (max-width: 820px) and (min-height: 501px) {
+  .scroll-cue { padding-block-end: 0; }
+  .scroll-cue p { margin-block-end: var(--s2); }
+  .scroll-cue .cue-chevron { flex-shrink: 1; min-block-size: 0; margin-block: auto; }
+  .scroll-cue .cue-chevron:nth-of-type(n+3) { flex-shrink: 0; margin-block: calc((min(var(--below, 22rem), 60dvh) / 2 - 10dvh) / 2); }
+  .cue-arrow { flex-shrink: 1; min-block-size: 0; }
+}
 #change-date { min-inline-size: 8.125rem; } /* same width in both languages, so the controls beside it stay put */
 .journey { position: relative; }
 .rail { list-style: none; margin: 0; padding: 0; }
@@ -511,8 +541,10 @@ dialog::backdrop { background: radial-gradient(60% 50% at 50% 40%, rgb(40 34 100
   .ticket .body { gap: var(--s1); }
   .ticket .when b { font-size: var(--text-title); }
   .ticket .excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+  .cue-arrow { block-size: 7rem; }
 }
 @media (max-width: 360px) {
+  .scroll-cue p { font-size: var(--text-title); }
   .ticket .excerpt { -webkit-line-clamp: 3; }
 }
 @media (max-height: 500px) and (min-width: 600px) {
@@ -526,6 +558,7 @@ dialog::backdrop { background: radial-gradient(60% 50% at 50% 40%, rgb(40 34 100
   .ticket .excerpt { font-size: var(--text-ui); line-height: 1.5; }
   .ticket .when b { font-size: var(--text-title); }
   .ticket .body { gap: var(--s1); }
+  .cue-arrow { block-size: 4.5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .btn, .close, .nudge, .linkbtn { transition-property: opacity; }
@@ -538,4 +571,5 @@ dialog::backdrop { background: radial-gradient(60% 50% at 50% 40%, rgb(40 34 100
   .results-head, .results-head::before { transition: none; }
   .lang-changed .lang-switch a, .lang-changed .lang-switch a::before { animation: none !important; }
   .hero-band::before, .foot::before { animation: none; }
+  .scroll-cue .cue-chevron { animation: none; } /* the cue only fades */
 }
